@@ -1,0 +1,22 @@
+# Config with real API keys — never commit
+stock_analyzer/config.py
+
+# Generated output
+stock_analyzer/reports/
+stock_analyzer/cache/
+stock_analyzer/snapshots/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+
+# Env / secrets
+.env
+.env.*
+
+# OS
+.DS_Store
