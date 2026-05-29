@@ -37,8 +37,10 @@ class TaxProfile:
     spouse_brokerage_value: float = 0.0
     spouse_brokerage_cost_basis: float = 0.0
     spouse_brokerage_ltcg_pct: float = 0.70
-    spouse_annual_us_income: float = 0.0   # spouse's W-2 in departure year
+    spouse_annual_us_income: float = 0.0
     spouse_rsu_vested_value: float = 0.0
+    spouse_espp_value: float = 0.0
+    spouse_espp_cost_basis: float = 0.0
 
     # ── Real Estate ───────────────────────────────────────────────────────────
     us_home_fmv: float = 0.0
