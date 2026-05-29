@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 10pt; color: #1a1a2e; background: #fff; }
+
+.cover { background: linear-gradient(135deg, #0f3460 0%, #1a1a2e 100%); color: #fff; padding: 36px 48px 28px; }
+.cover h1 { font-size: 26pt; font-weight: 800; }
+.cover h2 { font-size: 11pt; font-weight: 400; opacity: 0.75; margin-top: 6px; }
+.cover-meta { display: flex; gap: 40px; margin-top: 24px; flex-wrap: wrap; }
+.cover-stat { }
+.cover-stat .cs-val { font-size: 18pt; font-weight: 700; }
+.cover-stat .cs-lbl { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; opacity: 0.65; margin-top: 2px; }
+.rnor-badge { display: inline-block; background: #00d4aa; color: #003322; font-weight: 800;
+              font-size: 9pt; padding: 4px 12px; border-radius: 20px; margin-top: 16px; }
+
+.body { padding: 28px 48px; }
+.section { margin-bottom: 28px; page-break-inside: avoid; }
+.section h3 { font-size: 9.5pt; text-transform: uppercase; letter-spacing: 1.5px; color: #0f3460;
+              border-bottom: 2px solid #0f3460; padding-bottom: 5px; margin-bottom: 14px; }
+
+/* Top moves */
+.top-moves { display: flex; flex-direction: column; gap: 8px; }
+.move-item { background: #e8f4fd; border-left: 4px solid #0f3460; border-radius: 0 6px 6px 0;
+             padding: 10px 14px; font-size: 9.5pt; line-height: 1.5; }
+
+/* Account table */
+table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+th { background: #0f3460; color: #fff; padding: 7px 10px; text-align: right;
+     font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.7px; }
+th:first-child, th:nth-child(2) { text-align: left; }
+td { padding: 7px 10px; border-bottom: 1px solid #eee; text-align: right; vertical-align: top; }
+td:first-child, td:nth-child(2) { text-align: left; }
+tr:last-child td { border-bottom: none; }
+tr:nth-child(even) td { background: #f8f9fc; }
+.tag { display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 7pt; font-weight: 700; text-transform: uppercase; }
+.tag-low { background: #d4f4e8; color: #0a5c38; }
+.tag-med { background: #fff3e0; color: #7a3c00; }
+.tag-hi  { background: #ffe8ec; color: #8a001a; }
+.pos { color: #0a9e6e; font-weight: 700; }
+.neg { color: #d9363e; font-weight: 700; }
+
+/* Scenarios */
+.scenario-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.scenario-card { border: 1px solid #dce3f0; border-radius: 8px; overflow: hidden; }
+.sc-header { background: #0f3460; color: #fff; padding: 10px 14px; }
+.sc-header .sc-name { font-size: 9.5pt; font-weight: 700; }
+.sc-header .sc-desc { font-size: 7.5pt; opacity: 0.75; margin-top: 3px; line-height: 1.4; }
+.sc-body { padding: 10px 14px; background: #fafbff; }
+.sc-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.sc-num { text-align: center; padding: 6px; background: #fff; border-radius: 4px; border: 1px solid #eee; }
+.sc-num .val { font-size: 11pt; font-weight: 800; }
+.sc-num .lbl { font-size: 6.5pt; text-transform: uppercase; color: #888; margin-top: 2px; }
+.sc-actions { font-size: 7.5pt; color: #555; }
+.sc-actions li { margin-bottom: 3px; padding-left: 8px; list-style: disc; margin-left: 12px; }
+.warn { font-size: 7.5pt; color: #b35a00; background: #fff8e1; padding: 4px 8px; border-radius: 3px; margin-top: 6px; }
+
+/* RNOR timeline */
+.rnor-timeline { display: flex; gap: 0; overflow: hidden; border: 1px solid #dce3f0; border-radius: 8px; }
+.rnor-year { flex: 1; padding: 12px 10px; border-right: 1px solid #dce3f0; }
+.rnor-year:last-child { border-right: none; }
+.rnor-year.nri  { background: #e8f4fd; }
+.rnor-year.rnor { background: #d4f4e8; }
+.rnor-year.ror  { background: #fff3e0; }
+.ry-year  { font-size: 11pt; font-weight: 800; color: #0f3460; }
+.ry-status{ font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin: 2px 0 8px; }
+.ry-action{ font-size: 7pt; color: #444; margin-bottom: 3px; padding-left: 10px; position: relative; }
+.ry-action::before { content: "→"; position: absolute; left: 0; color: #0f3460; }
+.ry-tax   { font-size: 7pt; margin-top: 8px; padding: 3px 6px; border-radius: 3px; font-weight: 700; }
+.ry-tax.exempt { background: #d4f4e8; color: #0a5c38; }
+.ry-tax.taxable{ background: #ffe8ec; color: #8a001a; }
+
+/* Compliance */
+.compliance-table td, .compliance-table th { font-size: 8pt; padding: 6px 10px; }
+.priority-critical { color: #d9363e; font-weight: 700; }
+.priority-important { color: #e08c00; font-weight: 700; }
+.priority-advisory  { color: #0a9e6e; }
+
+/* AI Advisor */
+.advisor-box { background: #f5f7fc; border-left: 4px solid #0f3460; border-radius: 0 8px 8px 0;
+               padding: 16px 18px; font-size: 9.5pt; line-height: 1.7; white-space: pre-wrap; }
+
+.footer { background: #f0f2f8; padding: 12px 48px; font-size: 7.5pt; color: #888;
+          border-top: 1px solid #dce3f0; margin-top: 20px; }
+.disclaimer { background: #fff3e0; border: 1px solid #f59e0b; padding: 12px 16px;
+              border-radius: 6px; font-size: 8pt; color: #7a3c00; margin-bottom: 20px; }
+@media print { .page-break { page-break-before: always; } }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <h1>US → India Tax Planning Report</h1>
+  <h2>H1B Family Relocation · {{ profile.us_state }} → India · Departure {{ profile.departure_date }}</h2>
+  <div class="cover-meta">
+    <div class="cover-stat">
+      <div class="cs-val">${{ "{:,.0f}".format(results.total_us_assets_usd) }}</div>
+      <div class="cs-lbl">Total US Assets</div>
+    </div>
+    <div class="cover-stat">
+      <div class="cs-val">{{ inr_fmt(results.total_us_assets_inr) }}</div>
+      <div class="cs-lbl">At ₹{{ profile.usd_inr_rate }}/$ rate</div>
+    </div>
+    <div class="cover-stat">
+      <div class="cs-val">{{ results.rnor_years }} Years</div>
+      <div class="cs-lbl">RNOR Window</div>
+    </div>
+    <div class="cover-stat">
+      <div class="cs-val">{{ h1b_years }} Yrs</div>
+      <div class="cs-lbl">Years on H1B</div>
+    </div>
+  </div>
+  {% if results.rnor_eligible %}
+  <div class="rnor-badge">🎯 RNOR ELIGIBLE — {{ results.rnor_years }}-Year Tax-Free Window on Foreign Income</div>
+  {% endif %}
+</div>
+
+<div class="body">
+
+<!-- DISCLAIMER -->
+<div class="disclaimer">
+  ⚠ <strong>For Planning Purposes Only.</strong> This report contains estimates based on 2024 US tax law and FY 2024-25 India tax law. Tax laws change frequently. This is NOT professional tax advice. Engage a qualified CPA (US) and CA (India) before making any financial decisions. All numbers are estimates and may differ based on your specific situation.
+</div>
+
+<!-- TOP 3 MOVES -->
+<div class="section">
+  <h3>Top 3 Action Items</h3>
+  <div class="top-moves">
+    {% for move in results.top_3_moves %}
+    <div class="move-item">{{ move }}</div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ACCOUNT STRATEGY -->
+<div class="section">
+  <h3>Account-by-Account Strategy</h3>
+  <table>
+    <thead><tr>
+      <th>Account</th><th>Strategy</th><th>Timing</th>
+      <th>US Tax</th><th>Penalty</th><th>Net to India</th>
+    </tr></thead>
+    <tbody>
+    {% for r in results.account_recommendations %}
+    <tr>
+      <td><strong>{{ r.account }}</strong><br><span style="font-size:7pt;color:#888;">${{ "{:,.0f}".format(r.balance_usd) }}</span></td>
+      <td>{{ r.strategy }}<br><span style="font-size:7pt;color:#666;">{{ r.reason }}</span></td>
+      <td style="font-size:8pt;">{{ r.timing }}</td>
+      <td class="{% if r.estimated_tax_usd > 0 %}neg{% else %}pos{% endif %}">${{ "{:,.0f}".format(r.estimated_tax_usd) }}</td>
+      <td class="{% if r.estimated_penalty_usd > 0 %}neg{% else %}pos{% endif %}">${{ "{:,.0f}".format(r.estimated_penalty_usd) }}</td>
+      <td class="pos">{{ inr_fmt(r.net_inr) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- RNOR WINDOW -->
+<div class="section page-break">
+  <h3>RNOR Window — Year-by-Year Action Plan</h3>
+  <div class="rnor-timeline">
+    {% for yr in results.rnor_window[:5] %}
+    <div class="rnor-year {% if 'NRI' in yr.status %}nri{% elif 'RNOR' in yr.status %}rnor{% else %}ror{% endif %}">
+      <div class="ry-year">{{ yr.year }}</div>
+      <div class="ry-status">{{ yr.status }}</div>
+      {% for action in yr.recommended_actions[:3] %}
+      <div class="ry-action">{{ action }}</div>
+      {% endfor %}
+      <div class="ry-tax {% if not yr.india_foreign_income_taxable %}exempt{% else %}taxable{% endif %}">
+        Foreign Income: {% if not yr.india_foreign_income_taxable %}TAX-FREE{% else %}TAXABLE{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- SCENARIOS -->
+<div class="section page-break">
+  <h3>Scenario Comparison</h3>
+  <div class="scenario-grid">
+    {% for s in results.scenarios %}
+    {% if s.net_inr_at_retirement > 0 or s.net_inr_immediate > 0 %}
+    <div class="scenario-card">
+      <div class="sc-header">
+        <div class="sc-name">{{ s.name }}</div>
+        <div class="sc-desc">{{ s.description[:120] }}{% if s.description|length > 120 %}…{% endif %}</div>
+      </div>
+      <div class="sc-body">
+        <div class="sc-numbers">
+          <div class="sc-num">
+            <div class="val pos">{{ inr_fmt(s.net_inr_at_retirement) }}</div>
+            <div class="lbl">Net at Retirement</div>
+          </div>
+          <div class="sc-num">
+            <div class="val neg">${{ "{:,.0f}".format(s.total_us_tax_usd + s.total_us_penalty_usd) }}</div>
+            <div class="lbl">Total US Cost</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <span class="tag {% if s.risk_level == 'Low' %}tag-low{% elif s.risk_level == 'Medium' %}tag-med{% else %}tag-hi{% endif %}">{{ s.risk_level }} risk</span>
+          <span class="tag {% if s.complexity == 'Low' %}tag-low{% elif s.complexity == 'Medium' %}tag-med{% else %}tag-hi{% endif %}">{{ s.complexity }} complexity</span>
+        </div>
+        <ul class="sc-actions">
+          {% for action in s.actions[:3] %}
+          <li>{{ action }}</li>
+          {% endfor %}
+        </ul>
+        {% if s.warnings %}
+        <div class="warn">⚠ {{ s.warnings[0] }}</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+<!-- COMPLIANCE -->
+<div class="section page-break">
+  <h3>Compliance Checklist</h3>
+  <table class="compliance-table">
+    <thead><tr>
+      <th>Category</th><th style="text-align:left;">Action Required</th>
+      <th>Deadline</th><th>Priority</th>
+    </tr></thead>
+    <tbody>
+    {% for item in results.compliance_checklist %}
+    <tr>
+      <td style="text-align:left;font-weight:600;font-size:7.5pt;">{{ item.category }}</td>
+      <td style="text-align:left;">{{ item.action }}</td>
+      <td style="font-size:8pt;">{{ item.deadline }}</td>
+      <td class="priority-{{ item.priority.lower() }}">{{ item.priority }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- AI ADVISOR -->
+{% if advisor_text %}
+<div class="section page-break">
+  <h3>AI Tax Advisor Analysis</h3>
+  <div class="advisor-box">{{ advisor_text }}</div>
+</div>
+{% endif %}
+
+<!-- ASSUMPTIONS -->
+<div class="section">
+  <h3>Assumptions Used</h3>
+  <table style="font-size:8pt;">
+    <tbody>
+    {% for k, v in results.assumptions.items() %}
+    <tr><td style="text-align:left;font-weight:600;width:200px;">{{ k.replace('_',' ').title() }}</td><td style="text-align:left;">{{ v }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+</div><!-- /body -->
+
+<div class="footer">
+  Generated {{ generated_at }} · US→India Tax Planning Report · For informational purposes only ·
+  US Tax: 2024 brackets · India Tax: FY 2024-25 New Regime · Exchange rate: ₹{{ profile.usd_inr_rate }}/$ ·
+  <strong>Not financial or legal advice. Engage qualified CPA (US) + CA (India).</strong>
+</div>
+</body>
+</html>

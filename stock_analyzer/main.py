@@ -64,6 +64,14 @@ def parse_args():
         action="store_true",
         help="Skip FMP API entirely and use downloaded snapshots (see download.py)",
     )
+    parser.add_argument(
+        "--sector",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="SECTOR",
+        help="Run sector deep-dive. Omit value for interactive picker, or pass a name e.g. 'Semiconductors'",
+    )
     return parser.parse_args()
 
 
@@ -99,6 +107,11 @@ def main():
 
     if args.schedule:
         start_scheduler()
+        return
+
+    if args.sector is not None:
+        from analysis.sector_runner import run_sector_deep_dive
+        run_sector_deep_dive(args.sector)
         return
 
     tickers  = [t.upper() for t in args.tickers] if args.tickers else config.WATCHLIST

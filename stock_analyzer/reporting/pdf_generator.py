@@ -300,6 +300,7 @@ class PDFGenerator:
             "fmt_x":            _fmt_x,
             "millions":         _millions,
             "interpret":        _interpret,
+            "entry_signal":     result.get("entry_signal"),
         }
 
         template = self.env.get_template("report.html")
@@ -357,6 +358,7 @@ class PDFGenerator:
             "fmt_x":            _fmt_x,
             "millions":         _millions,
             "interpret":        _interpret,
+            "entry_signal":     result.get("entry_signal"),
         }
         return self.env.get_template("report.html").render(**template_vars)
 

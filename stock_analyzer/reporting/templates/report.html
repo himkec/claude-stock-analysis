@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11pt; color: #1a1a2e; background: #fff; }
+
+  /* ── Header ─────────────────────────────────────────────── */
+  .header { background: linear-gradient(135deg, #0f3460 0%, #16213e 100%); color: #fff; padding: 28px 36px; }
+  .header-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .ticker-block h1 { font-size: 32pt; font-weight: 800; letter-spacing: -1px; }
+  .ticker-block h2 { font-size: 13pt; font-weight: 400; opacity: 0.8; margin-top: 4px; }
+  .verdict-badge { text-align: right; }
+  .verdict-label { font-size: 8pt; text-transform: uppercase; letter-spacing: 2px; opacity: 0.7; }
+  .verdict-value { font-size: 20pt; font-weight: 800; margin-top: 4px; }
+  .verdict-value.strong-buy  { color: #00d4aa; }
+  .verdict-value.accumulate  { color: #7be495; }
+  .verdict-value.hold        { color: #f9c846; }
+  .verdict-value.reduce      { color: #ff8c42; }
+  .verdict-value.avoid       { color: #ff4d6d; }
+  .one-liner { margin-top: 16px; font-style: italic; font-size: 10.5pt; opacity: 0.85; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 12px; }
+
+  /* ── Score Bar ───────────────────────────────────────────── */
+  .score-bar { background: #e8edf5; padding: 14px 36px; display: flex; gap: 28px; flex-wrap: wrap; border-bottom: 2px solid #dce3f0; }
+  .score-item { text-align: center; }
+  .score-item .val { font-size: 15pt; font-weight: 700; }
+  .score-item .lbl { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #666; margin-top: 2px; }
+  .bullish { color: #0a9e6e; }
+  .bearish { color: #d9363e; }
+  .neutral { color: #888; }
+  .uptrend        { color: #0a9e6e; }
+  .downtrend      { color: #d9363e; }
+  .strong_uptrend { color: #007a52; }
+  .strong_downtrend { color: #a00; }
+  .sideways       { color: #888; }
+  .pos { color: #0a9e6e; }
+  .neg { color: #d9363e; }
+
+  /* ── Body Layout ─────────────────────────────────────────── */
+  .body { padding: 28px 36px; }
+  .section { margin-bottom: 28px; }
+  .section h3 { font-size: 10pt; text-transform: uppercase; letter-spacing: 1.5px; color: #0f3460; border-bottom: 2px solid #0f3460; padding-bottom: 5px; margin-bottom: 14px; }
+  .section-intro { font-size: 9pt; color: #555; margin-bottom: 12px; font-style: italic; }
+
+  /* ── Educated Metric Card ────────────────────────────────── */
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px; }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+  .metric {
+    background: #f5f7fc;
+    border-radius: 8px;
+    padding: 10px 12px 8px;
+    border-left: 3px solid #dce3f0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .metric .m-label {
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #888;
+    font-weight: 600;
+  }
+  .metric .m-what {
+    font-size: 7pt;
+    color: #aaa;
+    line-height: 1.3;
+    margin-bottom: 2px;
+  }
+  .metric .m-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .metric .m-value {
+    font-size: 16pt;
+    font-weight: 800;
+    color: #1a1a2e;
+    line-height: 1;
+  }
+  .metric .m-value.pos { color: #0a9e6e; }
+  .metric .m-value.neg { color: #d9363e; }
+  .metric .m-value.warn { color: #e08c00; }
+
+  /* ── Interpretation Badge ────────────────────────────────── */
+  .interp {
+    display: inline-block;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .interp-great { background: #d4f4e8; color: #0a6e4a; }
+  .interp-good  { background: #e2f5eb; color: #0a8a5c; }
+  .interp-ok    { background: #eef2ff; color: #3a4a9e; }
+  .interp-warn  { background: #fff3e0; color: #b35a00; }
+  .interp-bad   { background: #ffe8ec; color: #a8001e; }
+  .interp-na    { background: #f0f0f0; color: #999; }
+
+  .metric .m-context {
+    font-size: 7.5pt;
+    color: #666;
+    line-height: 1.4;
+    margin-top: 2px;
+    border-top: 1px solid #e8ebf5;
+    padding-top: 4px;
+  }
+
+  /* ── Narrative ───────────────────────────────────────────── */
+  .narrative { background: #f9fafd; border-left: 4px solid #0f3460; border-radius: 0 6px 6px 0; padding: 14px 16px; font-size: 10pt; line-height: 1.65; color: #2c2c54; }
+
+  /* ── Risk List ───────────────────────────────────────────── */
+  .risk-list { list-style: none; }
+  .risk-list li { padding: 8px 12px; margin-bottom: 6px; background: #fff3f5; border-left: 3px solid #ff4d6d; border-radius: 0 4px 4px 0; font-size: 9.5pt; }
+  .risk-list li::before { content: "⚠ "; color: #ff4d6d; font-weight: bold; }
+
+  /* ── Sentiment Bar ───────────────────────────────────────── */
+  .sentiment-row { display: flex; gap: 12px; margin-bottom: 8px; align-items: center; }
+  .sentiment-source { width: 90px; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.5px; color: #555; }
+  .sentiment-bar-wrap { flex: 1; background: #eee; border-radius: 20px; height: 14px; overflow: hidden; }
+  .sentiment-bar-fill { height: 100%; border-radius: 20px; }
+  .sentiment-score { width: 55px; text-align: right; font-size: 9pt; font-weight: 700; }
+  .sentiment-label { width: 60px; font-size: 8pt; font-weight: 600; }
+
+  /* ── Criteria grids (Fisher + Piotroski) ────────────────── */
+  .criteria-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .criteria-item { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; background: #f5f7fc; border-radius: 4px; font-size: 8.5pt; }
+  .criteria-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 2px; }
+  .criteria-dot.pass { background: #0a9e6e; }
+  .criteria-dot.fail { background: #d9363e; }
+  .criteria-label { font-weight: 600; }
+  .criteria-detail { color: #666; font-size: 7.5pt; }
+  .criteria-group { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #0f3460; font-weight: 700; margin: 8px 0 3px; }
+  .fisher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .fisher-item  { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; background: #f5f7fc; border-radius: 4px; font-size: 8.5pt; }
+  .fisher-dot   { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 2px; }
+  .fisher-dot.pass { background: #0a9e6e; }
+  .fisher-dot.fail { background: #d9363e; }
+  .fisher-label  { font-weight: 600; }
+  .fisher-reason { color: #666; font-size: 7.5pt; }
+
+  /* ── Peer Table ──────────────────────────────────────────── */
+  .peer-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+  .peer-table th { background: #0f3460; color: #fff; padding: 7px 10px; text-align: right; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.8px; }
+  .peer-table th:first-child { text-align: left; }
+  .peer-table td { padding: 7px 10px; border-bottom: 1px solid #eee; text-align: right; }
+  .peer-table td:first-child { text-align: left; font-weight: 600; }
+  .peer-table tr.subject td { background: #eef2ff; font-weight: 700; }
+  .peer-table tr:last-child td { border-bottom: none; }
+
+  /* ── SEC Filings ─────────────────────────────────────────── */
+  .filing-item { padding: 6px 0; border-bottom: 1px solid #eee; font-size: 9pt; }
+  .filing-item:last-child { border-bottom: none; }
+  .filing-date { color: #888; font-size: 8pt; }
+  .filing-link { color: #0f3460; text-decoration: none; font-weight: 500; }
+
+  /* ── Zone badges ─────────────────────────────────────────── */
+  .zone-safe     { color: #0a9e6e; font-weight: 700; }
+  .zone-grey     { color: #e08c00; font-weight: 700; }
+  .zone-distress { color: #d9363e; font-weight: 700; }
+
+  /* ── Legend box ──────────────────────────────────────────── */
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 4px; font-size: 7.5pt; color: #555; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* ── Footer ──────────────────────────────────────────────── */
+  .footer { background: #f0f2f8; padding: 14px 36px; font-size: 8pt; color: #999; border-top: 1px solid #dce3f0; margin-top: 16px; }
+  .footer strong { color: #666; }
+  @media print { .page-break { page-break-before: always; } }
+
+  /* ── Entry Signal Box ────────────────────────────────────── */
+  .entry-box { margin: 0 36px 0; border-radius: 10px; overflow: hidden; border: 1.5px solid #dce3f0; }
+  .entry-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 12px; }
+  .entry-header.sig-strong-buy { background: linear-gradient(90deg,#004d36,#006b4a); }
+  .entry-header.sig-buy        { background: linear-gradient(90deg,#005c2e,#0a7a3e); }
+  .entry-header.sig-acc        { background: linear-gradient(90deg,#0f3460,#1a4a80); }
+  .entry-header.sig-hold       { background: linear-gradient(90deg,#5a4000,#7a5800); }
+  .entry-header.sig-wait       { background: linear-gradient(90deg,#5a1a00,#7a2500); }
+  .entry-signal-label { font-size: 7pt; text-transform: uppercase; letter-spacing: 2px; color: rgba(255,255,255,0.65); }
+  .entry-signal-value { font-size: 22pt; font-weight: 900; color: #fff; letter-spacing: -0.5px; margin-top: 2px; }
+  .entry-signal-sub   { font-size: 9pt; color: rgba(255,255,255,0.75); margin-top: 4px; }
+  .entry-prices { display: flex; gap: 0; }
+  .entry-price-cell { flex: 1; text-align: center; padding: 12px 8px; background: #f5f7fc; border-right: 1px solid #e0e5f0; }
+  .entry-price-cell:last-child { border-right: none; }
+  .entry-price-lbl  { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1px; color: #888; margin-bottom: 4px; }
+  .entry-price-val  { font-size: 15pt; font-weight: 800; color: #1a1a2e; }
+  .entry-price-val.ep-current { color: #1a1a2e; }
+  .entry-price-val.ep-fair    { color: #0f3460; }
+  .entry-price-val.ep-target  { color: #0a9e6e; }
+  .entry-price-val.ep-over    { color: #d9363e; }
+  .entry-price-note { font-size: 7pt; color: #aaa; margin-top: 3px; }
+  .entry-methods { display: flex; gap: 6px; padding: 10px 16px; background: #fafbff; border-top: 1px solid #e8edf5; flex-wrap: wrap; align-items: center; }
+  .entry-method-chip { font-size: 7.5pt; padding: 3px 8px; border-radius: 12px; background: #eef2ff; color: #3a4a9e; font-weight: 600; }
+  .entry-methods-lbl { font-size: 7.5pt; color: #aaa; margin-right: 4px; }
+  .entry-sma-note { font-size: 7.5pt; color: #e08c00; margin-left: auto; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════ HEADER ══════════════════ -->
+<div class="header">
+  <div class="header-top">
+    <div class="ticker-block">
+      <h1>{{ fundamental.ticker }}</h1>
+      <h2>{{ fundamental.company_name }} &nbsp;·&nbsp; {{ fundamental.sector }} &nbsp;·&nbsp; {{ fundamental.industry }}</h2>
+    </div>
+    <div class="verdict-badge">
+      <div class="verdict-label">Analyst Verdict</div>
+      <div class="verdict-value {{ verdict_class }}">{{ analysis.verdict }}</div>
+    </div>
+  </div>
+  {% if analysis.one_line %}
+  <div class="one-liner">"{{ analysis.one_line }}"</div>
+  {% endif %}
+</div>
+
+<!-- ══════════════════ SCORE BAR ══════════════════ -->
+<div class="score-bar">
+  <div class="score-item">
+    <div class="val">${{ "%.2f"|format(fundamental.current_price or 0) }}</div>
+    <div class="lbl">Price</div>
+  </div>
+  <div class="score-item">
+    <div class="val">{{ market_cap_fmt }}</div>
+    <div class="lbl">Market Cap</div>
+  </div>
+  <div class="score-item">
+    <div class="val {{ 'pos' if (fundamental.dcf_upside_pct or 0) > 0 else 'neg' }}">
+      {{ "%.1f"|format(fundamental.dcf_upside_pct or 0) }}%
+    </div>
+    <div class="lbl">DCF Upside</div>
+  </div>
+  <div class="score-item">
+    <div class="val {{ 'pos' if (fundamental.graham_vs_price_pct or 0) > 0 else 'neg' }}">
+      {{ "%.1f"|format(fundamental.graham_vs_price_pct or 0) if fundamental.graham_number else 'N/A' }}{% if fundamental.graham_number %}%{% endif %}
+    </div>
+    <div class="lbl">Graham Upside</div>
+  </div>
+  <div class="score-item">
+    <div class="val zone-{{ fundamental.altman_zone or 'grey' }}">
+      {{ "%.2f"|format(fundamental.altman_z_score or 0) if fundamental.altman_z_score else 'N/A' }}
+    </div>
+    <div class="lbl">Altman Z</div>
+  </div>
+  <div class="score-item">
+    <div class="val {{ technical.trend or '' }}">{{ (technical.trend or 'N/A').replace('_',' ').title() }}</div>
+    <div class="lbl">Trend</div>
+  </div>
+  <div class="score-item">
+    <div class="val {{ sentiment.composite_label }}">{{ sentiment.composite_label.upper() }}</div>
+    <div class="lbl">Sentiment</div>
+  </div>
+  <div class="score-item">
+    <div class="val {{ 'pos' if (fundamental.piotroski_score or 0) >= 7 else 'neg' if (fundamental.piotroski_score or 0) <= 3 else '' }}">
+      {{ fundamental.piotroski_score or 'N/A' }}/9
+    </div>
+    <div class="lbl">Piotroski F</div>
+  </div>
+  <div class="score-item">
+    <div class="val {{ 'pos' if (analysis.fisher_score or 0) >= 11 else 'neg' if (analysis.fisher_score or 0) <= 6 else '' }}">
+      {{ analysis.fisher_score or 'N/A' }}/15
+    </div>
+    <div class="lbl">Fisher Score</div>
+  </div>
+  <div class="score-item">
+    <div class="val">{{ fundamental.next_earnings or 'N/A' }}</div>
+    <div class="lbl">Next Earnings</div>
+  </div>
+</div>
+
+{% if entry_signal %}
+<!-- ══════════════════ ENTRY SIGNAL ══════════════════ -->
+<div class="entry-box" style="margin-top:18px;">
+  <div class="entry-header {{ entry_signal.signal_cls }}">
+    <div>
+      <div class="entry-signal-label">Entry Signal — Fundamentally Green</div>
+      <div class="entry-signal-value">{{ entry_signal.signal }}</div>
+      {% if entry_signal.signal == 'WAIT' %}
+      <div class="entry-signal-sub">
+        Trading <strong>{{ "%.1f"|format(entry_signal.premium_pct) }}% above</strong> blended fair value —
+        consider buying near <strong>${{ "%.2f"|format(entry_signal.buy_target) }}</strong>
+      </div>
+      {% elif entry_signal.signal in ('STRONG BUY', 'BUY') %}
+      <div class="entry-signal-sub">
+        Trading <strong>{{ "%.1f"|format(entry_signal.premium_pct|abs) }}% below</strong> fair value —
+        strong margin of safety at current price
+      </div>
+      {% elif entry_signal.signal == 'ACCUMULATE' %}
+      <div class="entry-signal-sub">Near fair value — gradual accumulation is reasonable</div>
+      {% else %}
+      <div class="entry-signal-sub">Above fair value but within acceptable range — hold existing position</div>
+      {% endif %}
+    </div>
+    <div style="text-align:right;">
+      <div class="entry-signal-label">Premium to Fair Value</div>
+      <div class="entry-signal-value" style="font-size:18pt;">
+        {% if entry_signal.premium_pct >= 0 %}+{% endif %}{{ "%.1f"|format(entry_signal.premium_pct) }}%
+      </div>
+    </div>
+  </div>
+
+  <div class="entry-prices">
+    <div class="entry-price-cell">
+      <div class="entry-price-lbl">Current Price</div>
+      <div class="entry-price-val ep-current">${{ "%.2f"|format(entry_signal.current_price) }}</div>
+      <div class="entry-price-note">Market price today</div>
+    </div>
+    <div class="entry-price-cell">
+      <div class="entry-price-lbl">Blended Fair Value</div>
+      <div class="entry-price-val ep-fair">${{ "%.2f"|format(entry_signal.fair_value) }}</div>
+      <div class="entry-price-note">Intrinsic value estimate</div>
+    </div>
+    <div class="entry-price-cell">
+      <div class="entry-price-lbl">Buy Target (20% MoS)</div>
+      <div class="entry-price-val {% if entry_signal.signal in ('STRONG BUY','BUY') %}ep-target{% else %}ep-over{% endif %}">
+        ${{ "%.2f"|format(entry_signal.buy_target) }}
+      </div>
+      <div class="entry-price-note">
+        {% if entry_signal.sma200_used %}Floored at SMA200{% else %}Fair value × 0.80{% endif %}
+      </div>
+    </div>
+    <div class="entry-price-cell">
+      <div class="entry-price-lbl">Distance to Buy Target</div>
+      {% set dist = ((entry_signal.buy_target / entry_signal.current_price) - 1) * 100 %}
+      <div class="entry-price-val {% if dist >= 0 %}ep-target{% else %}ep-over{% endif %}">
+        {% if dist >= 0 %}+{% endif %}{{ "%.1f"|format(dist) }}%
+      </div>
+      <div class="entry-price-note">{% if dist >= 0 %}Upside to target{% else %}Price must fall{% endif %}</div>
+    </div>
+  </div>
+
+  <div class="entry-methods">
+    <span class="entry-methods-lbl">Methods used:</span>
+    {% for name, val in entry_signal.methods.items() %}
+    <span class="entry-method-chip">{{ name }}: ${{ "%.0f"|format(val) }} ({{ "%.0f"|format(entry_signal.method_weights[name] * 100) }}%)</span>
+    {% endfor %}
+    {% if entry_signal.sma200_used %}
+    <span class="entry-sma-note">⚠ Buy target floored at SMA200 (${{ "%.2f"|format(entry_signal.sma200) }})</span>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% set legend_html %}
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#d4f4e8;border:1px solid #0a6e4a;"></div> Excellent</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e2f5eb;border:1px solid #0a8a5c;"></div> Good</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#eef2ff;border:1px solid #3a4a9e;"></div> Neutral / Fair</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#fff3e0;border:1px solid #b35a00;"></div> Caution</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#ffe8ec;border:1px solid #a8001e;"></div> Concern</div>
+  <div style="font-size:7pt;color:#aaa;margin-left:6px;">← Interpretation badge colour guide</div>
+</div>
+{% endset %}
+
+<div class="body">
+
+<!-- ══ FUNDAMENTAL ══ -->
+<div class="section">
+  <h3>Fundamental Analysis — Is the Business Healthy and Profitable?</h3>
+  <p class="section-intro">These metrics tell you whether the company is growing, how profitable it is, and how much debt it carries. Think of it as a financial health check.</p>
+  {{ legend_html }}
+
+  {% if analysis.business_health %}
+  <div class="narrative" style="margin-bottom:14px;">{{ analysis.business_health }}</div>
+  {% endif %}
+
+  <!-- Growth -->
+  <div style="font-size:8pt;font-weight:700;text-transform:uppercase;color:#0f3460;margin-bottom:6px;">Growth</div>
+  <div class="grid">
+    {% set pe_rev = interpret("pe", fundamental.revenue_growth_pct) %}
+    <div class="metric" style="border-left-color:{% if (fundamental.revenue_growth_pct or 0)>15 %}#0a9e6e{% elif (fundamental.revenue_growth_pct or 0)>0 %}#7be495{% else %}#ff4d6d{% endif %};">
+      <div class="m-label">Revenue Growth (YoY)</div>
+      <div class="m-what">How fast the company's sales are growing vs last year.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.revenue_growth_pct or 0) > 0 else 'neg' }}">{{ "%.1f"|format(fundamental.revenue_growth_pct or 0) }}%</div>
+        <span class="interp {{ 'interp-great' if (fundamental.revenue_growth_pct or 0)>20 else 'interp-good' if (fundamental.revenue_growth_pct or 0)>10 else 'interp-ok' if (fundamental.revenue_growth_pct or 0)>0 else 'interp-bad' }}">
+          {{ 'Accelerating' if (fundamental.revenue_growth_pct or 0)>20 else 'Healthy' if (fundamental.revenue_growth_pct or 0)>10 else 'Slow' if (fundamental.revenue_growth_pct or 0)>0 else 'Declining' }}
+        </span>
+      </div>
+      <div class="m-context">Over 10% YoY growth is considered healthy; under 0% is a red flag.</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if (fundamental.eps_growth_pct or 0)>15 %}#0a9e6e{% elif (fundamental.eps_growth_pct or 0)>0 %}#7be495{% else %}#ff4d6d{% endif %};">
+      <div class="m-label">EPS Growth (YoY)</div>
+      <div class="m-what">How fast earnings per share are growing. More important than revenue growth.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.eps_growth_pct or 0) > 0 else 'neg' }}">{{ "%.1f"|format(fundamental.eps_growth_pct or 0) }}%</div>
+        <span class="interp {{ 'interp-great' if (fundamental.eps_growth_pct or 0)>20 else 'interp-good' if (fundamental.eps_growth_pct or 0)>10 else 'interp-ok' if (fundamental.eps_growth_pct or 0)>0 else 'interp-bad' }}">
+          {{ 'Strong' if (fundamental.eps_growth_pct or 0)>20 else 'Good' if (fundamental.eps_growth_pct or 0)>10 else 'Modest' if (fundamental.eps_growth_pct or 0)>0 else 'Declining' }}
+        </span>
+      </div>
+      <div class="m-context">Earnings growing faster than revenue = improving profitability. Aim for >10%.</div>
+    </div>
+
+    {% set rdpct = interpret("op_margin", fundamental.rd_pct) %}
+    <div class="metric">
+      <div class="m-label">R&amp;D Spend</div>
+      <div class="m-what">Research &amp; Development as % of revenue — investment in future products.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.rd_pct or 0) if fundamental.rd_pct else 'N/A' }}%</div>
+        <span class="interp interp-ok">of Revenue</span>
+      </div>
+      <div class="m-context">High R&amp;D % = investing in the future. Context matters — tech companies spend 10–20%+.</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if fundamental.margin_trend == 'expanding' %}#0a9e6e{% elif fundamental.margin_trend == 'contracting' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Margin Trend</div>
+      <div class="m-what">Whether profitability is improving or declining over time.</div>
+      <div class="m-row">
+        <div class="m-value" style="font-size:12pt;">{{ (fundamental.margin_trend or 'Stable').title() }}</div>
+        <span class="interp {{ 'interp-great' if fundamental.margin_trend=='expanding' else 'interp-bad' if fundamental.margin_trend=='contracting' else 'interp-ok' }}">
+          {{ '↑ Improving' if fundamental.margin_trend=='expanding' else '↓ Declining' if fundamental.margin_trend=='contracting' else '→ Stable' }}
+        </span>
+      </div>
+      <div class="m-context">Expanding margins = the business is becoming more efficient as it scales.</div>
+    </div>
+  </div>
+
+  <!-- Margins -->
+  <div style="font-size:8pt;font-weight:700;text-transform:uppercase;color:#0f3460;margin-bottom:6px;margin-top:4px;">Profitability Margins — How Much of Revenue Becomes Profit?</div>
+  <div class="grid">
+    {% set gm = interpret("gross_margin", fundamental.gross_margin_pct) %}
+    <div class="metric" style="border-left-color:{% if gm.cls=='interp-great' %}#0a9e6e{% elif gm.cls=='interp-good' %}#7be495{% elif gm.cls=='interp-warn' %}#ff8c42{% elif gm.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Gross Margin</div>
+      <div class="m-what">Revenue left after direct production costs. The foundation of all profit.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.gross_margin_pct or 0) }}%</div>
+        <span class="interp {{ gm.cls }}">{{ gm.label }}</span>
+      </div>
+      <div class="m-context">{{ gm.context }}</div>
+    </div>
+
+    {% set om = interpret("op_margin", fundamental.operating_margin_pct) %}
+    <div class="metric" style="border-left-color:{% if om.cls=='interp-great' %}#0a9e6e{% elif om.cls=='interp-good' %}#7be495{% elif om.cls=='interp-warn' %}#ff8c42{% elif om.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Operating Margin</div>
+      <div class="m-what">Profit after running costs (salaries, rent, etc.) but before interest &amp; tax.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.operating_margin_pct or 0) }}%</div>
+        <span class="interp {{ om.cls }}">{{ om.label }}</span>
+      </div>
+      <div class="m-context">{{ om.context }}</div>
+    </div>
+
+    {% set nm = interpret("net_margin", fundamental.net_margin_pct) %}
+    <div class="metric" style="border-left-color:{% if nm.cls=='interp-great' %}#0a9e6e{% elif nm.cls=='interp-good' %}#7be495{% elif nm.cls=='interp-warn' %}#ff8c42{% elif nm.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Net Margin</div>
+      <div class="m-what">Final profit after ALL expenses including tax and interest. The bottom line.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.net_margin_pct or 0) }}%</div>
+        <span class="interp {{ nm.cls }}">{{ nm.label }}</span>
+      </div>
+      <div class="m-context">{{ nm.context }}</div>
+    </div>
+
+    {% set fm = interpret("fcf_margin", fundamental.fcf_margin_pct) %}
+    <div class="metric" style="border-left-color:{% if fm.cls=='interp-great' %}#0a9e6e{% elif fm.cls=='interp-good' %}#7be495{% elif fm.cls=='interp-warn' %}#ff8c42{% elif fm.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Free Cash Flow Margin</div>
+      <div class="m-what">Actual cash generated after capex — the cash the company can spend freely.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.fcf_margin_pct or 0) }}%</div>
+        <span class="interp {{ fm.cls }}">{{ fm.label }}</span>
+      </div>
+      <div class="m-context">{{ fm.context }}</div>
+    </div>
+  </div>
+
+  <!-- Returns -->
+  <div style="font-size:8pt;font-weight:700;text-transform:uppercase;color:#0f3460;margin-bottom:6px;margin-top:4px;">Management Efficiency — How Well Is Money Being Used?</div>
+  <div class="grid">
+    {% set roe_i = interpret("roe", fundamental.roe_pct) %}
+    <div class="metric" style="border-left-color:{% if roe_i.cls=='interp-great' %}#0a9e6e{% elif roe_i.cls=='interp-good' %}#7be495{% elif roe_i.cls=='interp-warn' %}#ff8c42{% elif roe_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">ROE — Return on Equity</div>
+      <div class="m-what">Profit generated per $1 of shareholders' money invested.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.roe_pct or 0) }}%</div>
+        <span class="interp {{ roe_i.cls }}">{{ roe_i.label }}</span>
+      </div>
+      <div class="m-context">{{ roe_i.context }}</div>
+    </div>
+
+    {% set roa_i = interpret("roa", fundamental.roa_pct) %}
+    <div class="metric" style="border-left-color:{% if roa_i.cls=='interp-great' %}#0a9e6e{% elif roa_i.cls=='interp-good' %}#7be495{% elif roa_i.cls=='interp-warn' %}#ff8c42{% elif roa_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">ROA — Return on Assets</div>
+      <div class="m-what">How efficiently the company's assets (factories, IP, etc.) generate profit.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.roa_pct or 0) }}%</div>
+        <span class="interp {{ roa_i.cls }}">{{ roa_i.label }}</span>
+      </div>
+      <div class="m-context">{{ roa_i.context }}</div>
+    </div>
+
+    {% set roic_i = interpret("roic", fundamental.roic_pct) %}
+    <div class="metric" style="border-left-color:{% if roic_i.cls=='interp-great' %}#0a9e6e{% elif roic_i.cls=='interp-good' %}#7be495{% elif roic_i.cls=='interp-warn' %}#ff8c42{% elif roic_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">ROIC — Return on Invested Capital</div>
+      <div class="m-what">Returns on ALL capital (equity + debt). The gold standard efficiency metric.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.roic_pct or 0) }}%</div>
+        <span class="interp {{ roic_i.cls }}">{{ roic_i.label }}</span>
+      </div>
+      <div class="m-context">{{ roic_i.context }}</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">Insider Activity</div>
+      <div class="m-what">Recent buying/selling by company executives and directors.</div>
+      <div class="m-row" style="margin-top:4px;">
+        <div style="font-size:9pt;font-weight:600;">{{ fundamental.insider_activity or 'N/A' }}</div>
+      </div>
+      <div class="m-context">Insider buying = management confidence. Heavy selling can be a warning sign.</div>
+    </div>
+  </div>
+
+  <!-- Balance Sheet -->
+  <div style="font-size:8pt;font-weight:700;text-transform:uppercase;color:#0f3460;margin-bottom:6px;margin-top:4px;">Balance Sheet Health — Can It Handle Its Debts?</div>
+  <div class="grid">
+    {% set cr_i = interpret("current_ratio", fundamental.current_ratio) %}
+    <div class="metric" style="border-left-color:{% if cr_i.cls=='interp-great' %}#0a9e6e{% elif cr_i.cls=='interp-good' %}#7be495{% elif cr_i.cls=='interp-warn' %}#ff8c42{% elif cr_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Current Ratio</div>
+      <div class="m-what">Short-term assets ÷ short-term debts. Measures ability to pay upcoming bills.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.2f"|format(fundamental.current_ratio or 0) }}x</div>
+        <span class="interp {{ cr_i.cls }}">{{ cr_i.label }}</span>
+      </div>
+      <div class="m-context">{{ cr_i.context }}</div>
+    </div>
+
+    {% set de_i = interpret("debt_equity", fundamental.debt_equity) %}
+    <div class="metric" style="border-left-color:{% if de_i.cls=='interp-great' %}#0a9e6e{% elif de_i.cls=='interp-good' %}#7be495{% elif de_i.cls=='interp-warn' %}#ff8c42{% elif de_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Debt / Equity Ratio</div>
+      <div class="m-what">How much debt the company has vs shareholder equity. Higher = more leveraged.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'neg' if (fundamental.debt_equity or 0) > 2 else '' }}">{{ "%.2f"|format(fundamental.debt_equity or 0) }}</div>
+        <span class="interp {{ de_i.cls }}">{{ de_i.label }}</span>
+      </div>
+      <div class="m-context">{{ de_i.context }}</div>
+    </div>
+
+    {% set ic_i = interpret("interest_cov", fundamental.interest_coverage) %}
+    <div class="metric" style="border-left-color:{% if ic_i.cls=='interp-great' %}#0a9e6e{% elif ic_i.cls=='interp-good' %}#7be495{% elif ic_i.cls=='interp-warn' %}#ff8c42{% elif ic_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Interest Coverage</div>
+      <div class="m-what">How many times operating profit covers interest payments. Higher = safer.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.interest_coverage or 0) }}x</div>
+        <span class="interp {{ ic_i.cls }}">{{ ic_i.label }}</span>
+      </div>
+      <div class="m-context">{{ ic_i.context }}</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">Net Debt</div>
+      <div class="m-what">Total debt minus cash. Negative = net cash position (a positive sign).</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.net_debt or 0) < 0 else '' }}">{{ net_debt_fmt }}</div>
+        <span class="interp {{ 'interp-great' if (fundamental.net_debt or 0) < 0 else 'interp-ok' if (fundamental.net_debt or 0) < 1e9 else 'interp-warn' }}">
+          {{ 'Net Cash' if (fundamental.net_debt or 0) < 0 else 'Moderate' if (fundamental.net_debt or 0) < 1e9 else 'Leveraged' }}
+        </span>
+      </div>
+      <div class="m-context">A net cash position means the company has more cash than debt — a fortress balance sheet.</div>
+    </div>
+  </div>
+
+  {% if analysis.valuation %}
+  <div class="narrative" style="margin-top:10px;">{{ analysis.valuation }}</div>
+  {% endif %}
+</div>
+
+<!-- ══ VALUATION ══ -->
+<div class="section">
+  <h3>Valuation — Is the Stock Cheap, Fair, or Expensive?</h3>
+  <p class="section-intro">These ratios compare the stock price to the company's earnings, assets, and sales. They help answer: "Am I paying too much for this business?"</p>
+  {{ legend_html }}
+
+  <div class="grid">
+    {% set pe_i = interpret("pe", fundamental.pe_ratio) %}
+    <div class="metric" style="border-left-color:{% if pe_i.cls=='interp-great' or pe_i.cls=='interp-good' %}#0a9e6e{% elif pe_i.cls=='interp-warn' %}#ff8c42{% elif pe_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Trailing P/E (TTM)</div>
+      <div class="m-what">Price ÷ actual earnings per share over the last 12 months (4 real quarters). The standard backward-looking valuation metric.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.pe_ratio or 0) if fundamental.pe_ratio else 'N/A' }}x</div>
+        <span class="interp {{ pe_i.cls }}">{{ pe_i.label }}</span>
+      </div>
+      <div class="m-context">{{ pe_i.context }}</div>
+    </div>
+
+    {% set fpe_i = interpret("forward_pe", fundamental.forward_pe) %}
+    <div class="metric" style="border-left-color:{% if fpe_i.cls=='interp-great' or fpe_i.cls=='interp-good' %}#0a9e6e{% elif fpe_i.cls=='interp-warn' %}#ff8c42{% elif fpe_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Forward P/E (Run Rate){% if fundamental.forward_pe_seasonal_flag %} ⚠{% endif %}</div>
+      <div class="m-what">Price ÷ (most recent quarter EPS × 4). Shows what you pay if today's earnings pace continues. More useful for fast-growing companies.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.forward_pe or 0) if fundamental.forward_pe else 'N/A' }}x</div>
+        <span class="interp {{ fpe_i.cls }}">{{ fpe_i.label }}</span>
+      </div>
+      <div class="m-context">
+        {% if fundamental.forward_pe_seasonal_flag %}
+        <strong>⚠ Seasonal quarter</strong> — the most recent quarter may be unusually high or low. Treat this estimate cautiously.
+        {% else %}
+        {{ fpe_i.context }} Forward EPS estimate: ${{ "%.2f"|format(fundamental.forward_eps or 0) }}/yr (latest quarter × 4).
+        {% endif %}
+      </div>
+    </div>
+
+    {% set peg_i = interpret("peg", fundamental.peg_ratio) %}
+    <div class="metric" style="border-left-color:{% if peg_i.cls=='interp-great' or peg_i.cls=='interp-good' %}#0a9e6e{% elif peg_i.cls=='interp-warn' %}#ff8c42{% elif peg_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">PEG Ratio — Price/Earnings/Growth</div>
+      <div class="m-what">P/E divided by earnings growth rate. Adjusts valuation for how fast the company is growing.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.2f"|format(fundamental.peg_ratio or 0) if fundamental.peg_ratio else 'N/A' }}</div>
+        <span class="interp {{ peg_i.cls }}">{{ peg_i.label }}</span>
+      </div>
+      <div class="m-context">{{ peg_i.context }}</div>
+    </div>
+
+    {% set ev_i = interpret("ev_ebitda", fundamental.ev_ebitda) %}
+    <div class="metric" style="border-left-color:{% if ev_i.cls=='interp-great' or ev_i.cls=='interp-good' %}#0a9e6e{% elif ev_i.cls=='interp-warn' %}#ff8c42{% elif ev_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">EV/EBITDA</div>
+      <div class="m-what">Enterprise value vs operating earnings. Preferred by professionals as it includes debt.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.ev_ebitda or 0) if fundamental.ev_ebitda else 'N/A' }}x</div>
+        <span class="interp {{ ev_i.cls }}">{{ ev_i.label }}</span>
+      </div>
+      <div class="m-context">{{ ev_i.context }}</div>
+    </div>
+
+    {% set pb_i = interpret("pb", fundamental.pb_ratio) %}
+    <div class="metric" style="border-left-color:{% if pb_i.cls=='interp-great' or pb_i.cls=='interp-good' %}#0a9e6e{% elif pb_i.cls=='interp-warn' %}#ff8c42{% elif pb_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">P/B Ratio — Price to Book</div>
+      <div class="m-what">Price vs net assets (what's left if the company sold everything and paid all debts).</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.pb_ratio or 0) if fundamental.pb_ratio else 'N/A' }}x</div>
+        <span class="interp {{ pb_i.cls }}">{{ pb_i.label }}</span>
+      </div>
+      <div class="m-context">{{ pb_i.context }}</div>
+    </div>
+
+    {% set ps_i = interpret("ps", fundamental.ps_ratio) %}
+    <div class="metric" style="border-left-color:{% if ps_i.cls=='interp-great' or ps_i.cls=='interp-good' %}#0a9e6e{% elif ps_i.cls=='interp-warn' %}#ff8c42{% elif ps_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">P/S Ratio — Price to Sales</div>
+      <div class="m-what">Price vs annual revenue. Useful for companies not yet profitable or with variable earnings.</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(fundamental.ps_ratio or 0) if fundamental.ps_ratio else 'N/A' }}x</div>
+        <span class="interp {{ ps_i.cls }}">{{ ps_i.label }}</span>
+      </div>
+      <div class="m-context">{{ ps_i.context }}</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">Next Earnings Date</div>
+      <div class="m-what">When the company next reports financial results to the public.</div>
+      <div class="m-row" style="margin-top:4px;">
+        <div style="font-size:12pt;font-weight:700;">{{ fundamental.next_earnings or 'N/A' }}</div>
+      </div>
+      <div class="m-context">Earnings releases often cause large price moves. Important to be aware of before buying or selling.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ QUANTITATIVE MODELS ══ -->
+<div class="section">
+  <h3>Intrinsic Value Models — What Is the Stock Really Worth?</h3>
+  <p class="section-intro">These models try to calculate the "fair value" of the stock using different methods. If the current price is below fair value, the stock may be undervalued.</p>
+  {{ legend_html }}
+
+  <div class="grid">
+    {% set dcf_i = interpret("dcf_upside", fundamental.dcf_upside_pct) %}
+    <div class="metric" style="border-left-color:{% if dcf_i.cls=='interp-great' or dcf_i.cls=='interp-good' %}#0a9e6e{% elif dcf_i.cls=='interp-warn' %}#ff8c42{% elif dcf_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">DCF — Discounted Cash Flow</div>
+      <div class="m-what">Values the stock based on the present value of all future cash flows the company will generate.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.dcf_upside_pct or 0) > 0 else 'neg' }}">{{ dcf_fmt }}</div>
+        <span class="interp {{ dcf_i.cls }}">{{ dcf_i.label }}</span>
+      </div>
+      <div class="m-context">{{ "%.1f"|format(fundamental.dcf_upside_pct or 0) }}% upside/downside vs current price. {{ dcf_i.context }}</div>
+    </div>
+
+    {% set gn_i = interpret("graham_upside", fundamental.graham_vs_price_pct) %}
+    <div class="metric" style="border-left-color:{% if gn_i.cls=='interp-great' or gn_i.cls=='interp-good' %}#0a9e6e{% elif gn_i.cls=='interp-warn' %}#ff8c42{% elif gn_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Graham Number</div>
+      <div class="m-what">Ben Graham's conservative formula: √(22.5 × EPS × Book Value). A classic "margin of safety" check.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.graham_vs_price_pct or 0) > 0 else 'neg' if fundamental.graham_number else '' }}">{{ graham_fmt }}</div>
+        <span class="interp {{ gn_i.cls }}">{{ gn_i.label }}</span>
+      </div>
+      <div class="m-context">{{ "%.1f"|format(fundamental.graham_vs_price_pct or 0) if fundamental.graham_number else 'N/A' }}% vs current price. {{ gn_i.context }}</div>
+    </div>
+
+    {% set az_i = interpret("altman", fundamental.altman_z_score) %}
+    <div class="metric" style="border-left-color:{% if az_i.cls=='interp-great' %}#0a9e6e{% elif az_i.cls=='interp-warn' %}#ff8c42{% elif az_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Altman Z-Score</div>
+      <div class="m-what">Predicts the likelihood of bankruptcy using 5 financial ratios. Higher score = safer.</div>
+      <div class="m-row">
+        <div class="m-value zone-{{ fundamental.altman_zone or 'grey' }}">{{ "%.2f"|format(fundamental.altman_z_score or 0) if fundamental.altman_z_score else 'N/A' }}</div>
+        <span class="interp {{ az_i.cls }}">{{ az_i.label }}</span>
+      </div>
+      <div class="m-context">{{ az_i.context }}</div>
+    </div>
+
+    {% set pio_i = interpret("piotroski", fundamental.piotroski_score) %}
+    <div class="metric" style="border-left-color:{% if pio_i.cls=='interp-great' %}#0a9e6e{% elif pio_i.cls=='interp-ok' %}#3a4a9e{% elif pio_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Piotroski F-Score</div>
+      <div class="m-what">9-point checklist of financial health — profitability, leverage, and efficiency signals.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.piotroski_score or 0) >= 7 else 'neg' if (fundamental.piotroski_score or 0) <= 3 else '' }}">{{ fundamental.piotroski_score or 'N/A' }}/9</div>
+        <span class="interp {{ pio_i.cls }}">{{ pio_i.label }}</span>
+      </div>
+      <div class="m-context">{{ pio_i.context }}</div>
+    </div>
+  </div>
+
+  <!-- Magic Formula & Earnings Quality -->
+  <div class="grid grid-2" style="margin-top:8px;">
+    <div class="metric">
+      <div class="m-label">Magic Formula (Greenblatt) — Earnings Yield</div>
+      <div class="m-what">EBIT ÷ Enterprise Value. How much operating profit you get per $1 invested. Higher = cheaper.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.magic_earnings_yield_pct or 0) > 5 else '' }}">{{ "%.2f"|format(fundamental.magic_earnings_yield_pct or 0) if fundamental.magic_earnings_yield_pct else 'N/A' }}%</div>
+        <span class="interp {{ 'interp-great' if (fundamental.magic_earnings_yield_pct or 0)>8 else 'interp-good' if (fundamental.magic_earnings_yield_pct or 0)>5 else 'interp-ok' if (fundamental.magic_earnings_yield_pct or 0)>3 else 'interp-warn' }}">
+          {{ 'Very Attractive' if (fundamental.magic_earnings_yield_pct or 0)>8 else 'Good' if (fundamental.magic_earnings_yield_pct or 0)>5 else 'Average' if (fundamental.magic_earnings_yield_pct or 0)>3 else 'Low' }}
+        </span>
+      </div>
+      <div class="m-context">Above 8% is considered cheap in the Magic Formula system. Greenblatt ranks all stocks by this + ROIC.</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">Magic Formula (Greenblatt) — Return on Capital</div>
+      <div class="m-what">EBIT ÷ (Working Capital + Fixed Assets). How much the core business earns on its operating capital.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.magic_roc_pct or 0) > 25 else '' }}">{{ "%.1f"|format(fundamental.magic_roc_pct or 0) if fundamental.magic_roc_pct else 'N/A' }}%</div>
+        <span class="interp {{ 'interp-great' if (fundamental.magic_roc_pct or 0)>50 else 'interp-good' if (fundamental.magic_roc_pct or 0)>25 else 'interp-ok' if (fundamental.magic_roc_pct or 0)>10 else 'interp-warn' }}">
+          {{ 'Exceptional' if (fundamental.magic_roc_pct or 0)>50 else 'Strong' if (fundamental.magic_roc_pct or 0)>25 else 'Average' if (fundamental.magic_roc_pct or 0)>10 else 'Weak' }}
+        </span>
+      </div>
+      <div class="m-context">High ROC = the business has a competitive edge. Greenblatt found high ROC + high yield = market-beating returns.</div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-top:8px;">
+    {% set acc_i = interpret("accrual", fundamental.accrual_ratio_pct) %}
+    <div class="metric" style="border-left-color:{% if acc_i.cls=='interp-great' %}#0a9e6e{% elif acc_i.cls=='interp-good' %}#7be495{% elif acc_i.cls=='interp-warn' %}#ff8c42{% elif acc_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Earnings Quality — Accrual Ratio</div>
+      <div class="m-what">Measures how much of profit is "real" cash vs accounting entries. Negative = high quality.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.accrual_ratio_pct or 0) < 0 else 'neg' if (fundamental.accrual_ratio_pct or 0) > 5 else '' }}">{{ "%.2f"|format(fundamental.accrual_ratio_pct or 0) if fundamental.accrual_ratio_pct is not none else 'N/A' }}%</div>
+        <span class="interp {{ acc_i.cls }}">{{ acc_i.label }}</span>
+      </div>
+      <div class="m-context">{{ acc_i.context }}</div>
+    </div>
+
+    {% set cc_i = interpret("cash_conv", fundamental.cash_conversion) %}
+    <div class="metric" style="border-left-color:{% if cc_i.cls=='interp-great' %}#0a9e6e{% elif cc_i.cls=='interp-good' %}#7be495{% elif cc_i.cls=='interp-warn' %}#ff8c42{% elif cc_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Earnings Quality — Cash Conversion</div>
+      <div class="m-what">Operating cash flow ÷ net income. Above 1.0 means the company collects more cash than it reports in profit.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (fundamental.cash_conversion or 0) > 1 else 'neg' if (fundamental.cash_conversion or 0) < 0.7 else '' }}">{{ "%.2f"|format(fundamental.cash_conversion or 0) if fundamental.cash_conversion else 'N/A' }}x</div>
+        <span class="interp {{ cc_i.cls }}">{{ cc_i.label }}</span>
+      </div>
+      <div class="m-context">{{ cc_i.context }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DIVIDEND ══ -->
+{% if fundamental.pays_dividend %}
+<div class="section">
+  <h3>Dividend Analysis — What You Get Paid to Hold This Stock</h3>
+  <p class="section-intro">A dividend is a regular cash payment made to shareholders. These metrics tell you how much you'll earn and whether those payments are sustainable.</p>
+  {{ legend_html }}
+
+  <div class="grid">
+    {% set dy_i = interpret("div_yield", fundamental.dividend_yield_pct) %}
+    <div class="metric" style="border-left-color:{% if dy_i.cls=='interp-great' or dy_i.cls=='interp-good' %}#0a9e6e{% elif dy_i.cls=='interp-warn' %}#ff8c42{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Dividend Yield</div>
+      <div class="m-what">Annual dividend as a % of the current share price. Your "income return" from holding the stock.</div>
+      <div class="m-row">
+        <div class="m-value pos">{{ "%.2f"|format(fundamental.dividend_yield_pct or 0) }}%</div>
+        <span class="interp {{ dy_i.cls }}">{{ dy_i.label }}</span>
+      </div>
+      <div class="m-context">{{ dy_i.context }}</div>
+    </div>
+
+    {% set pr_i = interpret("payout", fundamental.dividend_payout_pct) %}
+    <div class="metric" style="border-left-color:{% if pr_i.cls=='interp-great' %}#0a9e6e{% elif pr_i.cls=='interp-good' %}#7be495{% elif pr_i.cls=='interp-warn' %}#ff8c42{% elif pr_i.cls=='interp-bad' %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Payout Ratio</div>
+      <div class="m-what">What % of profits is paid out as dividends. Lower = more room to grow the dividend or invest.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'neg' if (fundamental.dividend_payout_pct or 0) > 80 else '' }}">{{ "%.1f"|format(fundamental.dividend_payout_pct or 0) }}%</div>
+        <span class="interp {{ pr_i.cls }}">{{ pr_i.label }}</span>
+      </div>
+      <div class="m-context">{{ pr_i.context }}</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">Dividend Per Share</div>
+      <div class="m-what">The total annual cash dividend paid per share you own.</div>
+      <div class="m-row" style="margin-top:4px;">
+        <div class="m-value pos">${{ "%.2f"|format(fundamental.dividend_per_share or 0) }}</div>
+        <span class="interp interp-ok">Annual</span>
+      </div>
+      <div class="m-context">If you own 100 shares, you receive ${{ "%.0f"|format((fundamental.dividend_per_share or 0) * 100) }} per year in dividends.</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if (fundamental.dividend_consecutive_growth or 0) >= 10 %}#0a9e6e{% elif (fundamental.dividend_consecutive_growth or 0) >= 5 %}#7be495{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Consecutive Years of Dividend Growth</div>
+      <div class="m-what">How many years in a row the company has increased its dividend payment.</div>
+      <div class="m-row" style="margin-top:4px;">
+        <div class="m-value {{ 'pos' if (fundamental.dividend_consecutive_growth or 0) >= 5 else '' }}">{{ fundamental.dividend_consecutive_growth or 0 }} yrs</div>
+        <span class="interp {{ 'interp-great' if (fundamental.dividend_consecutive_growth or 0)>=10 else 'interp-good' if (fundamental.dividend_consecutive_growth or 0)>=5 else 'interp-ok' }}">
+          {{ 'Dividend Aristocrat' if (fundamental.dividend_consecutive_growth or 0)>=10 else 'Consistent' if (fundamental.dividend_consecutive_growth or 0)>=5 else 'Early Stage' }}
+        </span>
+      </div>
+      <div class="m-context">10+ consecutive years of growth signals a strong commitment to returning cash to shareholders.</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ══ TECHNICAL ══ -->
+<div class="section">
+  <h3>Technical Analysis — What the Chart Is Saying</h3>
+  <p class="section-intro">Technical analysis looks at price and volume patterns to judge market momentum and timing. It tells you what investors are currently doing (buying or selling), not what the company is worth.</p>
+  {{ legend_html }}
+
+  {% if analysis.technical_narrative %}
+  <div class="narrative" style="margin-bottom:14px;">{{ analysis.technical_narrative }}</div>
+  {% endif %}
+
+  <div class="grid">
+    {% set rsi_i = interpret("rsi", technical.rsi) %}
+    <div class="metric" style="border-left-color:{% if rsi_i.cls=='interp-good' %}#0a9e6e{% elif rsi_i.cls=='interp-warn' %}#ff8c42{% else %}#dce3f0{% endif %};">
+      <div class="m-label">RSI ({{ rsi_period }}) — Relative Strength Index</div>
+      <div class="m-what">Measures how fast the price is moving on a scale of 0–100. Detects overbought/oversold conditions.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'neg' if (technical.rsi or 50) > 70 else 'pos' if (technical.rsi or 50) < 30 else '' }}">{{ "%.1f"|format(technical.rsi or 0) }}</div>
+        <span class="interp {{ rsi_i.cls }}">{{ rsi_i.label }}</span>
+      </div>
+      <div class="m-context">{{ rsi_i.context }}</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if technical.macd_bullish %}#0a9e6e{% else %}#ff4d6d{% endif %};">
+      <div class="m-label">MACD — Moving Average Convergence Divergence</div>
+      <div class="m-what">Compares two moving averages to detect trend changes. A crossover signals momentum shift.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if technical.macd_bullish else 'neg' }}">{{ 'Bullish' if technical.macd_bullish else 'Bearish' }}</div>
+        <span class="interp {{ 'interp-good' if technical.macd_bullish else 'interp-warn' }}">{{ 'Upward Momentum' if technical.macd_bullish else 'Downward Momentum' }}</span>
+      </div>
+      <div class="m-context">Bullish crossover = buying pressure is increasing. Bearish = selling pressure is increasing. Histogram: {{ "%.3f"|format(technical.macd_histogram or 0) }}</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if technical.golden_cross %}#0a9e6e{% elif technical.death_cross %}#ff4d6d{% else %}#dce3f0{% endif %};">
+      <div class="m-label">Moving Average Cross Signal</div>
+      <div class="m-what">When the 50-day and 200-day moving averages cross — a widely watched trend signal.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if technical.golden_cross else 'neg' if technical.death_cross else '' }}" style="font-size:10pt;">
+          {{ 'Golden Cross' if technical.golden_cross else 'Death Cross' if technical.death_cross else 'No Signal' }}
+        </div>
+        <span class="interp {{ 'interp-great' if technical.golden_cross else 'interp-bad' if technical.death_cross else 'interp-na' }}">
+          {{ '📈 Bullish' if technical.golden_cross else '📉 Bearish' if technical.death_cross else 'Neutral' }}
+        </span>
+      </div>
+      <div class="m-context">Golden Cross (50-day crosses above 200-day) = long-term uptrend. Death Cross = long-term downtrend signal.</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">Bollinger Band Position</div>
+      <div class="m-what">Shows where the price sits within its recent trading range. Bands widen when volatility increases.</div>
+      <div class="m-row" style="margin-top:4px;">
+        <div style="font-size:10pt;font-weight:700;">{{ technical.bb_position or 'N/A' }}</div>
+        <span class="interp interp-ok">Width: {{ "%.1f"|format(technical.bb_width_pct or 0) }}%</span>
+      </div>
+      <div class="m-context">Price near upper band = potentially overbought. Near lower band = potentially oversold. Wide bands = high volatility.</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if (technical.price_vs_sma50_pct or 0) > 0 %}#0a9e6e{% else %}#ff4d6d{% endif %};">
+      <div class="m-label">Price vs 50-Day Average</div>
+      <div class="m-what">How far the current price is from its 50-day average. A key short-term support/resistance level.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (technical.price_vs_sma50_pct or 0) > 0 else 'neg' }}">{{ "%.1f"|format(technical.price_vs_sma50_pct or 0) }}%</div>
+        <span class="interp {{ 'interp-ok' if (technical.price_vs_sma50_pct or 0) > 0 else 'interp-warn' }}">{{ 'Above' if (technical.price_vs_sma50_pct or 0) > 0 else 'Below' }} SMA50</span>
+      </div>
+      <div class="m-context">Above the 50-day average = short-term uptrend. SMA50 = ${{ "%.2f"|format(technical.sma50 or 0) }}</div>
+    </div>
+
+    <div class="metric" style="border-left-color:{% if (technical.price_vs_sma200_pct or 0) > 0 %}#0a9e6e{% else %}#ff4d6d{% endif %};">
+      <div class="m-label">Price vs 200-Day Average</div>
+      <div class="m-what">The most important long-term trend indicator. Above = long-term uptrend.</div>
+      <div class="m-row">
+        <div class="m-value {{ 'pos' if (technical.price_vs_sma200_pct or 0) > 0 else 'neg' }}">{{ "%.1f"|format(technical.price_vs_sma200_pct or 0) }}%</div>
+        <span class="interp {{ 'interp-good' if (technical.price_vs_sma200_pct or 0) > 0 else 'interp-bad' }}">{{ 'Above' if (technical.price_vs_sma200_pct or 0) > 0 else 'Below' }} SMA200</span>
+      </div>
+      <div class="m-context">Stocks above their 200-day average tend to outperform. SMA200 = ${{ "%.2f"|format(technical.sma200 or 0) }}</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">ATR — Daily Volatility</div>
+      <div class="m-what">Average daily price swing as a % of price. Higher = more volatile (risky but also more opportunity).</div>
+      <div class="m-row">
+        <div class="m-value">{{ "%.1f"|format(technical.atr_pct or 0) }}%</div>
+        <span class="interp {{ 'interp-ok' if (technical.atr_pct or 0) < 2 else 'interp-warn' if (technical.atr_pct or 0) < 4 else 'interp-bad' }}">
+          {{ 'Low Vol' if (technical.atr_pct or 0) < 1.5 else 'Moderate' if (technical.atr_pct or 0) < 3 else 'High Vol' }}
+        </span>
+      </div>
+      <div class="m-context">The stock moves ~{{ "%.1f"|format(technical.atr_pct or 0) }}% per day on average. Plan position sizes accordingly.</div>
+    </div>
+
+    <div class="metric">
+      <div class="m-label">52-Week Range</div>
+      <div class="m-what">The highest and lowest prices over the past year. Shows where we are in the cycle.</div>
+      <div class="m-row" style="margin-top:4px;">
+        <div style="font-size:9pt;font-weight:700;">${{ "%.2f"|format(technical.week52_low or 0) }} — ${{ "%.2f"|format(technical.week52_high or 0) }}</div>
+      </div>
+      <div class="m-context">{{ "%.1f"|format(technical.pct_from_52w_high or 0) }}% from 52-week high · {{ "%.1f"|format(technical.pct_from_52w_low or 0) }}% from 52-week low</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SENTIMENT ══ -->
+<div class="section">
+  <h3>Market Sentiment — What Are People Saying?</h3>
+  <p class="section-intro">Sentiment analysis uses AI (FinBERT, a financial language model) to read news articles and Reddit posts and score them from -1 (very negative) to +1 (very positive). This captures the mood around the stock.</p>
+
+  {% if analysis.sentiment_narrative %}
+  <div class="narrative" style="margin-bottom:14px;">{{ analysis.sentiment_narrative }}</div>
+  {% endif %}
+
+  {% for src_key, src_label, src_desc in [('news_rss','News RSS','Major outlets: Reuters, CNBC, MarketWatch, Benzinga, Yahoo Finance'), ('reddit','Reddit','Posts from r/stocks, r/wallstreetbets, r/investing, r/SecurityAnalysis'), ('fmp_news','FMP News','Financial press articles from FMP\'s news feed')] %}
+  {% set src = sentiment.by_source.get(src_key, {}) %}
+  {% set score = src.get('score', 0) %}
+  {% set pct = ((score + 1) / 2 * 100) | int %}
+  <div style="margin-bottom:10px;">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
+      <div style="width:90px;font-size:8pt;text-transform:uppercase;letter-spacing:0.5px;color:#555;font-weight:700;">{{ src_label }}</div>
+      <div style="font-size:7.5pt;color:#aaa;">{{ src_desc }} · {{ src.get('sample_size',0) }} items scored</div>
+    </div>
+    <div class="sentiment-row">
+      <div class="sentiment-source"></div>
+      <div class="sentiment-bar-wrap">
+        <div class="sentiment-bar-fill" style="width:{{ pct }}%; background: {{ '#0a9e6e' if score > 0.1 else '#d9363e' if score < -0.1 else '#888' }};"></div>
+      </div>
+      <div class="sentiment-score {{ src.get('label','neutral') }}">{{ "%+.3f"|format(score) }}</div>
+      <div class="sentiment-label {{ src.get('label','neutral') }}">{{ src.get('label','neutral').upper() }}</div>
+    </div>
+  </div>
+  {% endfor %}
+  <div style="font-size:7.5pt;color:#aaa;margin-top:6px;">Score ranges from -1.0 (extremely negative) to +1.0 (extremely positive). Above +0.1 = bullish, below -0.1 = bearish, in between = neutral.</div>
+</div>
+
+<!-- ══ KEY RISKS ══ -->
+{% if analysis.key_risks %}
+<div class="section">
+  <h3>Key Risks — What Could Go Wrong?</h3>
+  <p class="section-intro">Every investment carries risk. These are the top concerns identified by the AI analyst that could negatively impact the stock price.</p>
+  <ul class="risk-list">
+    {% for risk in analysis.key_risks %}
+    <li>{{ risk }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<!-- ══ PIOTROSKI DETAIL ══ -->
+{% if fundamental.piotroski_points %}
+<div class="section">
+  <h3>Piotroski F-Score Breakdown &nbsp;
+    <span style="font-size:11pt;font-weight:700;color:{{ '#0a9e6e' if (fundamental.piotroski_score or 0) >= 7 else '#d9363e' if (fundamental.piotroski_score or 0) <= 3 else '#e08c00' }};">
+      {{ fundamental.piotroski_score }}/9
+    </span>
+  </h3>
+  <p class="section-intro">The Piotroski F-Score checks 9 financial signals across profitability, leverage, and efficiency. Score 7–9 = financially strong. Score 0–3 = multiple warning signs. Each test is simply PASS (green) or FAIL (red).</p>
+
+  <div style="margin-bottom:4px;" class="criteria-group">Profitability (Is the company making money?)</div>
+  <div class="criteria-grid">
+    {% for pt in fundamental.piotroski_points if pt.num <= 4 %}
+    <div class="criteria-item">
+      <div class="criteria-dot {{ 'pass' if pt.passed else 'fail' }}"></div>
+      <div>
+        <div class="criteria-label">F{{ pt.num }} {{ pt.label }}</div>
+        <div class="criteria-detail">{{ pt.detail }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div style="margin-bottom:4px;margin-top:8px;" class="criteria-group">Leverage &amp; Liquidity (Is debt under control?)</div>
+  <div class="criteria-grid">
+    {% for pt in fundamental.piotroski_points if pt.num >= 5 and pt.num <= 7 %}
+    <div class="criteria-item">
+      <div class="criteria-dot {{ 'pass' if pt.passed else 'fail' }}"></div>
+      <div>
+        <div class="criteria-label">F{{ pt.num }} {{ pt.label }}</div>
+        <div class="criteria-detail">{{ pt.detail }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div style="margin-bottom:4px;margin-top:8px;" class="criteria-group">Operating Efficiency (Is the business becoming more productive?)</div>
+  <div class="criteria-grid">
+    {% for pt in fundamental.piotroski_points if pt.num >= 8 %}
+    <div class="criteria-item">
+      <div class="criteria-dot {{ 'pass' if pt.passed else 'fail' }}"></div>
+      <div>
+        <div class="criteria-label">F{{ pt.num }} {{ pt.label }}</div>
+        <div class="criteria-detail">{{ pt.detail }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ══ FISHER 15-POINT ══ -->
+{% if analysis.fisher_points %}
+<div class="section">
+  <h3>Fisher 15-Point Quality Assessment &nbsp;
+    <span style="font-size:11pt;font-weight:700;color:{{ '#0a9e6e' if (analysis.fisher_score or 0) >= 11 else '#d9363e' if (analysis.fisher_score or 0) <= 6 else '#e08c00' }};">
+      {{ analysis.fisher_score }}/15
+    </span>
+  </h3>
+  <p class="section-intro">Philip Fisher was one of Warren Buffett's greatest influences. His 15-point framework focuses on business quality — things like management integrity, competitive moat, and long-term growth potential. These are things you can't calculate from a spreadsheet; the AI reads filings and news to assess them.</p>
+
+  <div class="fisher-grid">
+    {% for pt in analysis.fisher_points %}
+    <div class="fisher-item">
+      <div class="fisher-dot {{ 'pass' if pt.passed else 'fail' }}"></div>
+      <div>
+        <div class="fisher-label">F{{ "%02d"|format(pt.num) }} {{ pt.label }}</div>
+        <div class="fisher-reason">{{ pt.reason }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ══ PEER COMPARISON ══ -->
+{% if peer_comparison %}
+<div class="section">
+  <h3>Peer Comparison — How Does It Stack Up Against Competitors?</h3>
+  <p class="section-intro">Valuation metrics only make sense in context. Here the subject company (highlighted in blue) is compared against its closest industry peers on the key metrics. This helps answer: "Is this stock cheap or expensive relative to similar companies?"</p>
+
+  <table class="peer-table">
+    <thead>
+      <tr>
+        <th>Company</th>
+        <th>Price</th>
+        <th>Mkt Cap</th>
+        <th>P/E</th>
+        <th>P/S</th>
+        <th>EV/EBITDA</th>
+        <th>Gross Mgn</th>
+        <th>Net Mgn</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="subject">
+        <td>{{ fundamental.ticker }} ← this stock</td>
+        <td>${{ "%.2f"|format(fundamental.current_price or 0) }}</td>
+        <td>{{ market_cap_fmt }}</td>
+        <td>{{ "%.1f"|format(fundamental.pe_ratio or 0) if fundamental.pe_ratio else '—' }}</td>
+        <td>{{ "%.1f"|format(fundamental.ps_ratio or 0) if fundamental.ps_ratio else '—' }}</td>
+        <td>{{ "%.1f"|format(fundamental.ev_ebitda or 0) if fundamental.ev_ebitda else '—' }}</td>
+        <td>{{ "%.1f"|format(fundamental.gross_margin_pct or 0) }}%</td>
+        <td>{{ "%.1f"|format(fundamental.net_margin_pct or 0) }}%</td>
+      </tr>
+      {% for p in peer_comparison %}
+      <tr>
+        <td>{{ p.symbol }} <span style="color:#888;font-size:8pt;">{{ p.company_name[:22] }}</span></td>
+        <td>${{ "%.2f"|format(p.price or 0) if p.price else '—' }}</td>
+        <td>{{ millions(p.market_cap) }}</td>
+        <td>{{ "%.1f"|format(p.pe_ratio) if p.pe_ratio else '—' }}</td>
+        <td>{{ "%.1f"|format(p.ps_ratio) if p.ps_ratio else '—' }}</td>
+        <td>{{ "%.1f"|format(p.ev_ebitda) if p.ev_ebitda else '—' }}</td>
+        <td>{{ "%.1f"|format(p.gross_margin * 100) if p.gross_margin and p.gross_margin < 2 else "%.1f"|format(p.gross_margin) if p.gross_margin else '—' }}%</td>
+        <td>{{ "%.1f"|format(p.net_margin * 100) if p.net_margin and p.net_margin < 2 else "%.1f"|format(p.net_margin) if p.net_margin else '—' }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- ══ SEC FILINGS ══ -->
+<div class="section">
+  <h3>Recent SEC Filings (EDGAR)</h3>
+  <p class="section-intro">Public companies must file regular reports with the SEC. 10-K = annual report. 10-Q = quarterly report. 8-K = important events (earnings, acquisitions, leadership changes). These are the primary source documents for serious investors.</p>
+  {% if sec_filings %}
+    {% for form_type, filings in sec_filings.items() if filings and form_type not in ('form4_insiders', 'latest_earnings_pr') %}
+    <div style="margin-bottom:10px;">
+      <div style="font-size:8pt;font-weight:700;text-transform:uppercase;color:#0f3460;margin-bottom:4px;">
+        {{ form_type }}{% if form_type == '10-K' %} — Annual Report{% elif form_type == '10-Q' %} — Quarterly Report{% elif form_type == '8-K' %} — Material Events{% endif %}
+      </div>
+      {% for f in filings[:3] %}
+      <div class="filing-item">
+        <span class="filing-date">{{ f.get('date','?') }}</span> —
+        <a class="filing-link" href="{{ f.get('url','#') }}">{{ f.get('document','View filing') }}</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <div style="color:#aaa;font-size:9pt;">No SEC filings available.</div>
+  {% endif %}
+</div>
+
+</div><!-- /body -->
+
+<!-- ══════════════════ FOOTER ══════════════════ -->
+<div class="footer">
+  <strong>Stock Analyzer</strong> &nbsp;·&nbsp; Report generated {{ generated_at }} &nbsp;·&nbsp;
+  Data: FMP · SEC EDGAR · Reddit · RSS News Feeds &nbsp;·&nbsp;
+  Models: DCF · Graham Number · Altman Z-Score · Magic Formula (Greenblatt) · Piotroski F-Score · Earnings Quality · Fisher 15-Point &nbsp;·&nbsp;
+  AI: Claude (Anthropic) · FinBERT Sentiment &nbsp;·&nbsp;
+  <em>For informational and educational purposes only. Not financial advice. Always consult a licensed financial professional before investing.</em>
+</div>
+
+</body>
+</html>

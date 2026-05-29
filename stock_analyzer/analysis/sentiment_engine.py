@@ -32,7 +32,7 @@ def _get_model():
         _model_cache = pipeline(
             "text-classification",
             model=config.FINBERT_MODEL,
-            return_all_scores=True,
+            top_k=None,
             truncation=True,
             max_length=config.SENTIMENT_FINBERT_MAX_TOKENS,
         )

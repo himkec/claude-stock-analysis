@@ -18,6 +18,7 @@ from data.edgar_client    import EDGARClient
 from analysis.fundamental import FundamentalAnalyzer
 from analysis.technical   import TechnicalAnalyzer
 from analysis.sentiment_engine import SentimentEngine
+from analysis.entry_signal import compute_entry_signal
 from ai.claude_analyst    import ClaudeAnalyst
 from reporting.pdf_generator import PDFGenerator
 
@@ -99,6 +100,12 @@ class ReportGenerator:
             peer_comparison = peer_comparison,
         )
 
+        # ── 3b. Entry signal (only for green verdicts) ────────────────────────
+        verdict = analysis.get("verdict", "")
+        entry_signal = None
+        if verdict in ("Strong Buy", "Accumulate", "Hold"):
+            entry_signal = compute_entry_signal(fundamental, technical)
+
         # ── 4. Bundle result ──────────────────────────────────────────────────
         result = {
             "ticker":          ticker,
@@ -111,6 +118,7 @@ class ReportGenerator:
             "reddit_summary":  reddit_summary,
             "peer_comparison": peer_comparison,
             "analysis":        analysis,
+            "entry_signal":    entry_signal,
         }
 
         # ── 5. Save PDF ───────────────────────────────────────────────────────

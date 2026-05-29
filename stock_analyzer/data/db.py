@@ -101,10 +101,20 @@ CREATE TABLE IF NOT EXISTS reports (
     created_at   TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_prices_symbol_date   ON prices (symbol, date DESC);
-CREATE INDEX IF NOT EXISTS idx_fundamentals_symbol  ON fundamentals (symbol, period_end DESC);
-CREATE INDEX IF NOT EXISTS idx_snapshots_symbol     ON snapshots (symbol, snapshot_date DESC);
-CREATE INDEX IF NOT EXISTS idx_reports_symbol       ON reports (symbol, generated_at DESC);
+CREATE TABLE IF NOT EXISTS sector_research (
+    id             SERIAL PRIMARY KEY,
+    sector         TEXT        NOT NULL,
+    notes_md       TEXT,
+    dashboard_html TEXT,
+    stocks_json    JSONB,
+    created_at     TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_prices_symbol_date      ON prices (symbol, date DESC);
+CREATE INDEX IF NOT EXISTS idx_fundamentals_symbol     ON fundamentals (symbol, period_end DESC);
+CREATE INDEX IF NOT EXISTS idx_snapshots_symbol        ON snapshots (symbol, snapshot_date DESC);
+CREATE INDEX IF NOT EXISTS idx_reports_symbol          ON reports (symbol, generated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sector_research_sector  ON sector_research (sector, created_at DESC);
 """
 
 
@@ -331,3 +341,43 @@ def is_available() -> bool:
         return True
     except Exception:
         return False
+
+
+def insert_sector_research(
+    sector: str,
+    notes_md: str,
+    dashboard_html: str,
+    stocks: list,
+) -> int:
+    """Insert a new sector research record and return its id."""
+    sql = """
+        INSERT INTO sector_research (sector, notes_md, dashboard_html, stocks_json)
+        VALUES (%s, %s, %s, %s)
+        RETURNING id
+    """
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, (sector, notes_md, dashboard_html, json.dumps(stocks)))
+            row_id = cur.fetchone()[0]
+        conn.commit()
+    return row_id
+
+
+def get_latest_sector_research(sector: str) -> Optional[dict]:
+    """Return the most recent sector research record for sector, or None."""
+    sql = """
+        SELECT id, sector, notes_md, dashboard_html, stocks_json, created_at
+        FROM sector_research
+        WHERE sector = %s
+        ORDER BY created_at DESC
+        LIMIT 1
+    """
+    with get_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(sql, (sector,))
+            row = cur.fetchone()
+    if not row:
+        return None
+    result = dict(row)
+    result["created_at"] = result["created_at"].isoformat() if result["created_at"] else None
+    return result

@@ -1,0 +1,40 @@
+# Stock Analyzer — Python dependencies
+# Install with: pip install -r requirements.txt
+
+# ── Anthropic / AI ────────────────────────────────────────────────────────────
+anthropic>=0.25.0
+
+# ── Financial Data ────────────────────────────────────────────────────────────
+requests>=2.31.0
+
+# ── Reddit (uses public JSON API — no credentials or praw needed) ─────────────
+# No extra packages required — uses the built-in requests library
+
+# ── News Scraping ─────────────────────────────────────────────────────────────
+feedparser>=6.0.10
+newspaper3k>=0.2.8
+lxml>=4.9.0
+lxml_html_clean>=0.1.0
+
+# ── NLP / Sentiment ───────────────────────────────────────────────────────────
+transformers>=4.38.0
+torch>=2.2.0          # CPU-only is fine: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# ── Data & Technical Analysis ─────────────────────────────────────────────────
+pandas>=2.1.0,<3.0        # vectorbt, gradio, streamlit require pandas<3
+numpy>=2.2.6              # pandas-ta 0.4.x requires numpy>=2.2.6
+pillow>=8.0,<12.0         # gradio requires pillow<12
+pandas-ta>=0.3.14b
+
+# ── Scheduling ────────────────────────────────────────────────────────────────
+APScheduler>=3.10.4
+
+# ── Report Generation ─────────────────────────────────────────────────────────
+Jinja2>=3.1.3
+weasyprint>=61.0
+
+# ── UI ───────────────────────────────────────────────────────────────────────
+streamlit>=1.35.0
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dateutil>=2.9.0
