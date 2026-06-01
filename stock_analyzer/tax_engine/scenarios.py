@@ -11,7 +11,7 @@ from tax_engine.calculations import (
     us_federal_tax, us_ltcg_tax, state_tax,
     sepp_annual_distribution, india_tax_new_regime,
     compute_rnor_years, future_value, us_marginal_rate,
-    STANDARD_DEDUCTION,
+    STANDARD_DEDUCTION, STATE_TAX_RATE,
 )
 
 EARLY_WITHDRAWAL_PENALTY = 0.10
@@ -334,13 +334,15 @@ def scenario_home_sale(p: TaxProfile) -> ScenarioResult:
     taxable_gain = max(0.0, gain - exclusion)
     ltcg_tax     = us_ltcg_tax(taxable_gain, p.annual_us_income, p.filing_status)
     st_tax       = state_tax(taxable_gain, p.us_state)
-    net_usd      = p.us_home_fmv - ltcg_tax - st_tax
+    mortgage     = p.us_home_mortgage_balance
+    net_usd      = p.us_home_fmv - ltcg_tax - st_tax - mortgage
     net_inr      = _inr(net_usd, p.usd_inr_rate)
+    mortgage_note = f" Mortgage payoff: ${mortgage:,.0f}." if mortgage > 0 else ""
 
     return ScenarioResult(
         id="home_sale",
         name="US Home Sale — Section 121 Exclusion",
-        description=f"Sell home at ${p.us_home_fmv:,.0f} before departure. Gain: ${gain:,.0f}. Excluded: ${min(gain,exclusion):,.0f}. Taxable: ${taxable_gain:,.0f}.",
+        description=f"Sell home at ${p.us_home_fmv:,.0f} before departure. Gain: ${gain:,.0f}. Excluded: ${min(gain,exclusion):,.0f}. Taxable: ${taxable_gain:,.0f}.{mortgage_note}",
         actions=[
             "List home for sale 2–4 months before planned departure",
             f"Claim Section 121 exclusion (${exclusion:,.0f} MFJ — lived 2 of 5 years as primary)",
@@ -677,16 +679,17 @@ def build_account_strategy(p: TaxProfile, rnor_years: int) -> list[AccountRecomm
         exclusion = 500_000 if p.filing_status == "mfj" else 250_000
         exclusion = exclusion if p.us_home_years_primary >= 2 else 0
         taxable   = max(0.0, gain - exclusion)
-        tax       = us_ltcg_tax(taxable, p.annual_us_income, p.filing_status)
+        tax       = us_ltcg_tax(taxable, p.annual_us_income, p.filing_status) + state_tax(taxable, p.us_state)
+        mortgage  = p.us_home_mortgage_balance
         recs.append(AccountRecommendation(
             account="US Real Estate",
             balance_usd=p.us_home_fmv,
             strategy="Sell before departure — claim Section 121 exclusion",
             timing="2–4 months before departure",
-            reason=f"${exclusion:,.0f} gain excluded (MFJ, 2-year rule). Only ${taxable:,.0f} taxable.",
+            reason=f"${exclusion:,.0f} gain excluded (MFJ, 2-year rule). Only ${taxable:,.0f} taxable." + (f" Mortgage payoff: ${mortgage:,.0f}." if mortgage > 0 else ""),
             estimated_tax_usd=round(tax, 0),
             estimated_penalty_usd=0.0,
-            net_inr=_inr(p.us_home_fmv - tax, rate),
+            net_inr=_inr(p.us_home_fmv - tax - mortgage, rate),
         ))
 
     if p.savings_checking > 0:
@@ -882,6 +885,70 @@ def build_compliance_checklist(p: TaxProfile, rnor_years: int) -> list[Complianc
                        f"From FY {dep_year+rnor_years+1}", "NRE FD interest fully taxable as ROR; missing better tax-efficient India alternatives", "Advisory"),
         ComplianceItem("Investment", "DO NOT invest in Indian mutual funds without understanding PFIC rules — each MF is a PFIC; requires Form 8621 annually with US return. Consider direct India stocks instead (not PFICs)",
                        "Before investing in India", "PFIC excess distribution regime is punitive; effectively eliminates the benefit of Indian MF growth", "Critical"),
+
+        # ── Pre-Departure action items ────────────────────────────────────────
+        *([
+            ComplianceItem("Pre-Departure", "Verify brokerage NRI policy — Vanguard typically closes non-resident accounts; Fidelity/Schwab restrict trading; Interactive Brokers is most NRI-friendly. Transfer to a NRI-friendly custodian BEFORE departure",
+                           "6 months before departure", "Brokerage may force liquidation at worst time; gains triggered unexpectedly", "Critical"),
+            ComplianceItem("Pre-Departure", f"Roll 401k to two separate IRAs (Split IRA strategy): direct trustee-to-trustee rollover to avoid 20% mandatory withholding. Must be completed before SEPP is initiated",
+                           "3–6 months before departure", "Cannot initiate SEPP inside employer 401k plan; IRA required. Direct rollover avoids 20% withholding.", "Critical"),
+            ComplianceItem("Pre-Departure", f"Liquidate brokerage gains before departure — LTCG tax rate as US resident (0%/15%/20%) is lower than non-resident rate (typically 30%); §121 exclusion applies to home only as resident",
+                           "Departure year — while still resident", "Non-resident LTCG taxed at 30% flat; no 0% bracket available", "Critical"),
+        ] if p.brokerage_value > 0 or (p.k401_traditional + p.ira_traditional) > 0 else []),
+
+        *([
+            ComplianceItem("Pre-Departure", "Close home sale WHILE still a US resident — if title transfers after departure, FIRPTA requires buyer to withhold 15% of gross sale price. File Form 8288-B to request IRS exemption/reduction if sale must close after departure",
+                           f"Before departure date ({p.departure_date[:10]})", "15% FIRPTA withholding on gross proceeds (not just gain) if sold as non-resident; §121 exclusion still available but process is complex", "Critical"),
+        ] if p.us_home_fmv > 0 else []),
+
+        *([
+            ComplianceItem("Pre-Departure", "Set up SEPP 72(t) WHILE still a US resident — file IRS Form 5329 documenting the 72(t) exception. Custodian may refuse to honour SEPP elections submitted after you become a non-resident alien",
+                           f"Before {p.departure_date[:10]}", "Custodian defaults to 30% NRA withholding; retroactive SEPP election is not recognised by IRS", "Critical"),
+            ComplianceItem("Pre-Departure", "Do NOT roll all 401k into one IRA before SEPP — create TWO separate IRAs: small SEPP IRA + large Growth IRA. Once SEPP starts on an IRA pool, that pool is locked for the required period",
+                           "Before SEPP initiation", "Entire IRA balance becomes subject to SEPP constraints if rolled into one account before setup", "Important"),
+        ] if (p.k401_traditional + p.ira_traditional) > 0 and getattr(p, "k401_strategy", "sepp") != "roth_only" else []),
+
+        ComplianceItem("Pre-Departure", "Open India NRE account 2–3 months before departure — processing takes 2–4 weeks; required to receive USD wire transfers tax-free. NRO account: convert existing India savings account or open new one",
+                       "2–3 months before departure", "Cannot wire US proceeds to India without an NRE account; delay = missed NRE FD rates", "Critical"),
+
+        ComplianceItem("Pre-Departure", f"Formally sever {p.us_state} domicile BEFORE departure: change voter registration, close state bank accounts, surrender driver's licence, update employer payroll address, file part-year state return",
+                       "Before departure", f"{'CA/NY' if p.us_state in ('CA','NY') else p.us_state} aggressively audits domicile; can assert residency and tax worldwide income for years after departure", "Critical"),
+
+        # ── Brokerage / custodian verification ───────────────────────────────
+        ComplianceItem("Brokerage", "H1B holders CAN hold US IRA and brokerage accounts — but custodian may require a US mailing address. Arrange a forwarding address (family member or service) before departure",
+                       "Before departure", "Account may be frozen or closed without a valid US address on file", "Important"),
+
+        ComplianceItem("Brokerage", "File IRS Form W-8BEN with every US financial institution (401k custodian, IRA custodian, brokerage, dividend-paying stocks) to claim treaty-reduced 25% rate — without it, payers default to 30% NRA withholding",
+                       "Within 30 days of departure; renew every 3 years", "Pay 30% withholding instead of 25% treaty rate on all US distributions; over-withholding recoverable only via US tax return", "Important"),
+
+        # ── Children-specific items ───────────────────────────────────────────
+        *([
+            ComplianceItem("Gifting", f"File Form 709 (gift tax return) for gifts over $18,000/child/year — no tax owed if under lifetime exemption but return is mandatory. For 529 superfunding ($90,000 per US-citizen child in year 1), Form 709 is required to elect 5-year spread",
+                           "By April 15 for each gift year", "IRS can recharacterise undisclosed gifts; lifetime exemption tracking breaks down", "Important"),
+            ComplianceItem("Gifting", "529 plans for US-citizen children studying in India: most Indian universities are NOT on the federal eligible institution list — 529 earnings used at ineligible schools trigger income tax + 10% penalty. Verify school eligibility before funding",
+                           "Before enrolling child in Indian school", "529 earnings taxed + 10% penalty if used at non-eligible foreign institution", "Important"),
+        ] if getattr(p, "children_us_citizen", 0) > 0 else []),
+
+        *([
+            ComplianceItem("Gifting", "Gifts to Indian-resident children: must route via NRO account (not NRE). Once you become ROR, outward transfers to Indian residents fall under LRS cap ($250k/year). Structure large transfers while still NRI/RNOR",
+                           f"Before FY {dep_year+rnor_years+1}", "Post-ROR outward transfers capped; cannot freely send large amounts to Indian-resident children", "Important"),
+        ] if getattr(p, "children_india_citizen", 0) > 0 else []),
+
+        # ── Model assumptions & limitations ──────────────────────────────────
+        ComplianceItem("Model Limits", "DUAL-STATUS RETURN: Departure year is a dual-status return — you cannot take the standard deduction; must itemize. This calculator uses full-year standard deduction and may UNDERSTATE departure-year US tax. Use a cross-border CPA for the actual return",
+                       "At tax filing", "Underestimated departure-year tax liability", "Critical"),
+
+        ComplianceItem("Model Limits", "ROTH 5-YEAR CONVERSION CLOCK: Each Roth conversion starts its own 5-year clock. Withdrawing a conversion within 5 years triggers 10% penalty on that conversion amount (even past age 59½). The model does NOT enforce this rule — plan withdrawals carefully",
+                       "Ongoing — every Roth conversion year", "10% penalty on Roth conversion amounts withdrawn before the 5-year clock expires", "Important"),
+
+        ComplianceItem("Model Limits", "CALIFORNIA / HIGH-TAX STATES: CA does not recognise federal tax treaties. CA-sourced income (rental, deferred comp vesting, partial-year income) is taxable in CA even during RNOR. The model uses a flat CA rate and may mis-estimate low-income-year CA tax",
+                       "Departure year and any year with CA-sourced income", "Unexpected CA state tax bill", "Important"),
+
+        ComplianceItem("Model Limits", "AMT RISK: Large Roth conversions ($150k+/year) may trigger Alternative Minimum Tax. The model does not calculate AMT. Verify with a CPA before executing large conversions",
+                       "RNOR years with conversions", "AMT reduces the benefit of low-bracket Roth conversion strategy", "Advisory"),
+
+        ComplianceItem("Model Limits", "INDIA BLACK MONEY ACT: All US financial accounts (401k, IRA, brokerage, bank) must be declared in Schedule FA of India ITR every year — even as NRI/RNOR. Non-declaration is a criminal offence. The model does not calculate India penalties",
+                       "Every ITR filing", "Up to ₹10 crore penalty + 3 years imprisonment", "Critical"),
     ]
 
 
@@ -904,14 +971,41 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
     nre_rate  = 0.075   # 7.5% NRE/FD interest rate
 
     # ── Mutable state ──────────────────────────────────────────────────────────
-    trad_bal   = p.k401_traditional + p.ira_traditional   # Traditional 401k+IRA
-    roth_bal   = p.k401_roth + p.roth_ira                 # Roth balance
-    india_bal  = 0.0                                       # cumulative India balance (INR)
-    sepp_dist  = sepp_annual_distribution(trad_bal, p.age) if trad_bal > 0 else 0.0
+    strategy   = getattr(p, "k401_strategy", "sepp")
+    trad_total = p.k401_traditional + p.ira_traditional
 
-    # Roth conversion params: convert up to 22% bracket ceiling during RNOR
-    roth_convert_per_year = 94_300.0   # full MFJ bracket with no salary
-    roth_5yr_lock: list[float] = []    # amounts locked for 5-year rule
+    if strategy == "sepp_split" and trad_total > 0:
+        split_pct  = max(0.05, min(0.95, getattr(p, "k401_sepp_split_pct", 0.30)))
+        sepp_ira   = trad_total * split_pct        # small IRA — SEPP runs from here only
+        growth_ira = trad_total * (1 - split_pct)  # large IRA — Roth-converted during RNOR
+    else:
+        sepp_ira   = trad_total
+        growth_ira = 0.0
+
+    trad_bal   = sepp_ira        # only the SEPP IRA is tracked through the normal SEPP path
+    growth_bal = growth_ira      # Growth IRA is converted to Roth during RNOR
+    roth_bal   = p.k401_roth + p.roth_ira
+    india_bal  = 0.0
+
+    # For roth_only strategy: no SEPP at all; everything goes to Roth conversion
+    if strategy == "roth_only":
+        trad_bal  = trad_total
+        growth_bal = 0.0
+
+    sepp_dist  = (sepp_annual_distribution(trad_bal, p.age) if trad_bal > 0 and strategy != "roth_only" else 0.0)
+
+    # SEPP 72(t) breakage tracking
+    sepp_start_year  = dep_year + 1
+    sepp_safe_year   = sepp_start_year + max(5, 59 - p.age)
+    sepp_cumulative  = 0.0
+
+    # Annual gift exclusion for US-citizen children (departs from India balance)
+    annual_gift_exclusion = 18_000   # 2024 limit per recipient
+    us_kid_gifts_per_year = annual_gift_exclusion * getattr(p, "children_us_citizen", 0)
+
+    # Roth conversion params
+    roth_convert_per_year = 94_300.0
+    roth_5yr_lock: list[float] = []
 
     timeline: list[CashflowYear] = []
 
@@ -922,44 +1016,89 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
         is_ror   = not is_nri and not is_rnor and cal_year < ret_year
         is_ret   = cal_year >= ret_year
 
-        fy       = f"FY {cal_year}-{str(cal_year+1)[2:]}"
-        actions: list[str] = []
+        fy         = f"FY {cal_year}-{str(cal_year+1)[2:]}"
+        actions:   list[str]  = []
+        breakdown: list[dict] = []
         us_withdrawn = 0.0
         us_tax       = 0.0
         india_tax    = 0.0
         net_to_india = 0.0   # USD that flows to India this year
+        india_bal_prev = india_bal   # snapshot before this year's interest
 
         # ── Grow balances from last year ────────────────────────────────────
         if yr_offset > 0:
-            trad_bal  *= (1 + p.annual_return_pct / 100)
-            roth_bal  *= (1 + p.annual_return_pct / 100)
+            trad_bal   *= (1 + p.annual_return_pct / 100)
+            growth_bal *= (1 + p.annual_return_pct / 100)
+            roth_bal   *= (1 + p.annual_return_pct / 100)
 
         # ── Departure year: one-time liquidations ───────────────────────────
         if is_nri:
             status = "NRI (Departure Year)"
 
             # Home sale
+            home_ltcg_taxable = 0.0
             if p.us_home_fmv > 0:
                 gain      = max(0.0, p.us_home_fmv - p.us_home_cost_basis)
                 excl      = (500_000 if p.filing_status == "mfj" else 250_000) if p.us_home_years_primary >= 2 else 0
                 taxable   = max(0.0, gain - excl)
-                home_tax  = us_ltcg_tax(taxable, p.annual_us_income, p.filing_status) + state_tax(taxable, p.us_state)
-                net_home  = p.us_home_fmv - home_tax
+                home_ltcg_taxable = taxable
+                fed_home  = us_ltcg_tax(taxable, p.annual_us_income, p.filing_status)
+                st_home   = state_tax(taxable, p.us_state)
+                home_tax  = fed_home + st_home
+                mortgage  = p.us_home_mortgage_balance
+                net_home  = p.us_home_fmv - home_tax - mortgage
                 us_withdrawn += p.us_home_fmv
                 us_tax       += home_tax
                 net_to_india += net_home
-                actions.append(f"Sell CA home → net ${net_home:,.0f} (§121 exclusion ${excl:,.0f})")
+                mortgage_str = f", mortgage payoff ${mortgage:,.0f}" if mortgage > 0 else ""
+                actions.append(f"Sell CA home → net ${net_home:,.0f} (§121 exclusion ${excl:,.0f}{mortgage_str})")
+                st_rate = STATE_TAX_RATE.get(p.us_state.upper(), 0.05)
+                fed_rate_pct = (fed_home / taxable * 100) if taxable > 0 else 0
+                bdown_lines = [
+                    {"l": "Sale Price (FMV)",                          "v": f"${p.us_home_fmv:,.0f}"},
+                    {"l": "Cost Basis",                                 "v": f"-${p.us_home_cost_basis:,.0f}"},
+                    {"l": "Gross Capital Gain",                         "v": f"${gain:,.0f}", "sep": True},
+                    {"l": f"§121 Exclusion ({p.filing_status.upper()}, {p.us_home_years_primary} yrs primary)", "v": f"-${excl:,.0f}", "color": "green"},
+                    {"l": "Taxable Gain",                               "v": f"${taxable:,.0f}", "sep": True, "bold": True},
+                    {"l": f"Federal LTCG ({fed_rate_pct:.0f}%)",        "v": f"-${fed_home:,.0f}", "color": "red"},
+                    {"l": f"State Tax — {p.us_state} ({st_rate*100:.1f}%)", "v": f"-${st_home:,.0f}", "color": "red"},
+                    {"l": "Total Tax",                                  "v": f"-${home_tax:,.0f}", "sep": True, "bold": True},
+                    {"l": "After-Tax Proceeds",                         "v": f"${p.us_home_fmv - home_tax:,.0f}"},
+                ]
+                if mortgage > 0:
+                    bdown_lines.append({"l": "Mortgage Payoff", "v": f"-${mortgage:,.0f}", "color": "red", "note": "Loan balance settled at closing"})
+                bdown_lines.append({"l": "Net to India", "v": f"${net_home:,.0f}", "bold": True, "color": "green"})
+                breakdown.append({"label": "🏠 Home Sale — §121 Exclusion", "type": "home_sale", "lines": bdown_lines, "net_usd": round(net_home, 0)})
 
-            # LTCG harvest
+            # LTCG harvest — stack on top of W-2 + home sale LTCG already in this year
             if p.brokerage_value > p.brokerage_cost_basis:
-                gains   = p.brokerage_value - p.brokerage_cost_basis
-                ltcg    = gains * p.brokerage_ltcg_pct
-                brk_tax = us_ltcg_tax(ltcg, 0.0, p.filing_status)   # low-income year
-                net_brk = p.brokerage_value - brk_tax
+                gains        = p.brokerage_value - p.brokerage_cost_basis
+                ltcg         = gains * p.brokerage_ltcg_pct
+                stcg         = gains * (1 - p.brokerage_ltcg_pct)
+                income_base  = p.annual_us_income + home_ltcg_taxable
+                fed_brk      = us_ltcg_tax(ltcg, income_base, p.filing_status)
+                st_brk       = state_tax(ltcg, p.us_state)
+                brk_tax      = fed_brk + st_brk
+                net_brk      = p.brokerage_value - brk_tax
                 us_withdrawn += p.brokerage_value
                 us_tax       += brk_tax
                 net_to_india += net_brk
-                actions.append(f"Harvest brokerage LTCG at 0% → net ${net_brk:,.0f}")
+                actions.append(f"Harvest brokerage LTCG → net ${net_brk:,.0f}")
+                st_rate  = STATE_TAX_RATE.get(p.us_state.upper(), 0.05)
+                fed_rate_pct = (fed_brk / ltcg * 100) if ltcg > 0 else 0
+                brk_lines = [
+                    {"l": "Portfolio Value",                       "v": f"${p.brokerage_value:,.0f}"},
+                    {"l": "Cost Basis",                            "v": f"-${p.brokerage_cost_basis:,.0f}"},
+                    {"l": "Total Gains",                           "v": f"${gains:,.0f}", "sep": True},
+                    {"l": f"LTCG Portion ({p.brokerage_ltcg_pct*100:.0f}% held > 1 yr)", "v": f"${ltcg:,.0f}", "color": "green"},
+                    {"l": f"STCG Portion ({(1-p.brokerage_ltcg_pct)*100:.0f}% held ≤ 1 yr)", "v": f"${stcg:,.0f}", "note": "Taxed as ordinary income (blended into marginal rate)"},
+                    {"l": "Income Base for LTCG Rate",             "v": f"${income_base:,.0f}", "note": "W-2 + home sale LTCG stacked to determine bracket"},
+                    {"l": f"Federal LTCG ({fed_rate_pct:.0f}%)",   "v": f"-${fed_brk:,.0f}", "color": "red"},
+                    {"l": f"State Tax — {p.us_state} ({st_rate*100:.1f}%)", "v": f"-${st_brk:,.0f}", "color": "red"},
+                    {"l": "Total Tax",                             "v": f"-${brk_tax:,.0f}", "sep": True, "bold": True},
+                    {"l": "Net to India",                          "v": f"${net_brk:,.0f}", "bold": True, "color": "green"},
+                ]
+                breakdown.append({"label": "📈 Brokerage LTCG Harvest", "type": "brokerage", "lines": brk_lines, "net_usd": round(net_brk, 0)})
 
             # RSU / ESPP
             if p.rsu_vested_value + p.espp_value > 0:
@@ -971,17 +1110,65 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
                 us_tax       += eq_tax
                 net_to_india += net_eq
                 actions.append(f"Liquidate RSUs/ESPP → net ${net_eq:,.0f}")
+                marg_rate = (eq_tax / equity_val * 100) if equity_val > 0 else 0
+                breakdown.append({"label": "📦 RSU / ESPP Liquidation", "type": "rsu_espp", "lines": [
+                    {"l": "RSU Vested Value",               "v": f"${p.rsu_vested_value:,.0f}"},
+                    {"l": "ESPP Value",                     "v": f"${p.espp_value:,.0f}"},
+                    {"l": "Total Equity Value",             "v": f"${equity_val:,.0f}", "sep": True},
+                    {"l": "Taxed as Ordinary Income (W-2)", "v": "", "note": "RSU fair market value at vest = wages"},
+                    {"l": f"Federal Marginal Tax ({marg_rate:.0f}% blended)", "v": f"-${eq_tax:,.0f}", "color": "red"},
+                    {"l": "State Tax",                      "v": "Included above", "note": "State tax not computed separately for RSU"},
+                    {"l": "Early Withdrawal Penalty",       "v": "N/A", "note": "RSUs are not retirement accounts"},
+                    {"l": "Total Tax",                      "v": f"-${eq_tax:,.0f}", "sep": True, "bold": True},
+                    {"l": "Net to India",                   "v": f"${net_eq:,.0f}", "bold": True, "color": "green"},
+                ], "net_usd": round(net_eq, 0)})
 
             # Savings & checking
             if p.savings_checking > 0:
                 net_to_india += p.savings_checking
                 us_withdrawn += p.savings_checking
                 actions.append(f"Wire savings ${p.savings_checking:,.0f} → NRE account")
+                breakdown.append({"label": "💵 Savings & Checking Wire", "type": "savings", "lines": [
+                    {"l": "US Savings + Checking",      "v": f"${p.savings_checking:,.0f}"},
+                    {"l": "Tax",                         "v": "$0", "color": "green", "note": "Already post-tax cash"},
+                    {"l": "Wire / Admin Fee",            "v": "≈$25–$50", "note": "Bank wire fee — deducted by sending bank; not in model"},
+                    {"l": "Net to NRE Account",          "v": f"≈${p.savings_checking:,.0f}", "bold": True, "color": "green"},
+                ], "net_usd": round(p.savings_checking, 0)})
 
-        # ── RNOR years: Roth conversion + SEPP ─────────────────────────────
+        # ── RNOR years: Roth conversion + SEPP (+ Growth IRA conversion) ───────
         elif is_rnor:
             yr_num = yr_offset
             status = f"RNOR Year {yr_num}"
+
+            # Annual gift to US-citizen children (reduces India balance but tax-free transfer)
+            if us_kid_gifts_per_year > 0 and india_bal > 0:
+                gift_inr  = us_kid_gifts_per_year * rate
+                india_bal = max(0, india_bal - gift_inr)
+                n_kids    = getattr(p, "children_us_citizen", 0)
+                actions.append(
+                    f"Gift ${us_kid_gifts_per_year:,.0f} to {n_kids} US-citizen child{'ren' if n_kids>1 else ''} "
+                    f"(${annual_gift_exclusion:,}/child annual exclusion — US tax-free)"
+                )
+
+            # Growth IRA Roth conversion (sepp_split strategy) — additional conversion from growth_ira
+            if strategy == "sepp_split" and growth_bal > 0:
+                growth_convert = min(growth_bal, roth_convert_per_year)
+                if growth_convert > 0:
+                    gc_tax    = us_federal_tax(growth_convert, p.filing_status)
+                    growth_bal -= growth_convert
+                    roth_bal   += (growth_convert - gc_tax)
+                    us_withdrawn += growth_convert
+                    us_tax       += gc_tax
+                    roth_5yr_lock.append(growth_convert - gc_tax)
+                    actions.append(f"Growth IRA Roth convert ${growth_convert:,.0f} → tax ${gc_tax:,.0f} (no India tax) → Roth += ${growth_convert-gc_tax:,.0f}")
+                    eff_gc = (gc_tax / growth_convert * 100) if growth_convert > 0 else 0
+                    breakdown.append({"label": f"📈 Growth IRA → Roth (RNOR Year {yr_num})", "type": "growth_ira_conversion", "lines": [
+                        {"l": "Growth IRA converted",          "v": f"${growth_convert:,.0f}", "note": "IRA kept separate from SEPP IRA — no SEPP constraint"},
+                        {"l": f"Federal Income Tax ({eff_gc:.1f}%)", "v": f"-${gc_tax:,.0f}", "color": "red"},
+                        {"l": "Early Withdrawal Penalty",      "v": "$0", "color": "green", "note": "Conversion is not a distribution — no penalty"},
+                        {"l": "India Tax (RNOR)",              "v": "$0", "color": "green"},
+                        {"l": "Net to Roth",                   "v": f"${growth_convert - gc_tax:,.0f}", "bold": True, "color": "green"},
+                    ], "net_usd": round(growth_convert - gc_tax, 0), "note": "Stays in US Roth"})
 
             # Roth conversion (stays in US Roth — no India cash yet)
             convert = min(trad_bal, roth_convert_per_year)
@@ -993,15 +1180,51 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
                 us_tax       += conv_tax
                 roth_5yr_lock.append(convert - conv_tax)
                 actions.append(f"Roth convert ${convert:,.0f} → pay ${conv_tax:,.0f} US tax (no India tax) → Roth += ${convert-conv_tax:,.0f}")
+                std_ded = STANDARD_DEDUCTION.get(p.filing_status, 29_200)
+                eff_rate = (conv_tax / convert * 100) if convert > 0 else 0
+                breakdown.append({"label": f"🔄 Roth Conversion (RNOR Year {yr_num})", "type": "roth_conversion", "lines": [
+                    {"l": "Amount Converted",              "v": f"${convert:,.0f}"},
+                    {"l": "Other Income This Year",        "v": "$0", "note": "No salary in RNOR — maximises low bracket"},
+                    {"l": f"Standard Deduction ({p.filing_status.upper()})", "v": f"-${std_ded:,.0f}"},
+                    {"l": "Taxable Income",                "v": f"${max(0, convert - std_ded):,.0f}", "sep": True},
+                    {"l": f"Federal Income Tax ({eff_rate:.1f}% effective)", "v": f"-${conv_tax:,.0f}", "color": "red"},
+                    {"l": "Early Withdrawal Penalty",      "v": "$0", "color": "green", "note": "Conversions are not withdrawals — penalty does not apply"},
+                    {"l": "India Tax (RNOR)",              "v": "$0", "color": "green", "note": "Foreign-sourced income exempt during RNOR"},
+                    {"l": "Amount Added to Roth",          "v": f"${convert - conv_tax:,.0f}", "bold": True, "color": "green", "note": "Stays in US Roth — not sent to India yet"},
+                ], "net_usd": round(convert - conv_tax, 0), "note": "Stays in US Roth — not wired to India"})
 
             # SEPP withdrawal: goes to India
             if sepp_dist > 0 and trad_bal > 0:
                 sepp_tax  = 0.0   # below standard deduction if no other income
                 actual    = min(sepp_dist, trad_bal)
                 trad_bal -= actual
+                sepp_cumulative += actual
                 us_withdrawn += actual
                 net_to_india += actual - sepp_tax
+                penalty_exposure = sepp_cumulative * EARLY_WITHDRAWAL_PENALTY
+                yrs_left = max(0, sepp_safe_year - cal_year)
+                sepp_note = (
+                    f"⚠ Breakage risk: modifying SEPP now triggers ${penalty_exposure:,.0f} "
+                    f"retroactive penalty ({yrs_left} yr{'s' if yrs_left != 1 else ''} left in required period)"
+                    if yrs_left > 0 else
+                    "✓ SEPP safe-harbour complete — stream can now be modified without penalty"
+                )
                 actions.append(f"SEPP 72(t) ${actual:,.0f} → India NRE (no US tax, no India tax)")
+                actions.append(sepp_note)
+                std_ded = STANDARD_DEDUCTION.get(p.filing_status, 29_200)
+                sepp_lines = [
+                    {"l": "Annual Distribution (IRS RMD method)", "v": f"${actual:,.0f}"},
+                    {"l": "Calculation Method",                    "v": "Balance ÷ IRS life-expectancy factor", "note": f"Age {p.age + yr_num} → factor from IRS Uniform Table"},
+                    {"l": "72(t) Penalty Exemption",              "v": "$0 penalty", "color": "green", "note": "IRC §72(t) explicitly exempts SEPP from 10% early withdrawal penalty"},
+                    {"l": "US Income Tax",                         "v": "$0", "color": "green", "note": f"Distribution (${actual:,.0f}) < standard deduction (${std_ded:,.0f})"},
+                    {"l": "India Tax (RNOR)",                      "v": "$0", "color": "green", "note": "Foreign-sourced income exempt during RNOR window"},
+                    {"l": "Admin / Custodian Fee",                 "v": "≈$0–$50/yr", "note": "IRA custodian fee varies; not modelled"},
+                    {"l": f"Cumulative SEPP Distributed",          "v": f"${sepp_cumulative:,.0f}"},
+                    {"l": "Breakage Penalty (10% × cumulative)",   "v": f"${penalty_exposure:,.0f} if modified", "color": "orange" if yrs_left > 0 else "green",
+                     "note": f"{yrs_left} yr{'s' if yrs_left!=1 else ''} remaining in required period" if yrs_left > 0 else "Safe-harbour complete"},
+                    {"l": "Net to NRE Account",                    "v": f"${actual:,.0f}", "bold": True, "color": "green"},
+                ]
+                breakdown.append({"label": "📤 SEPP 72(t) Distribution", "type": "sepp", "lines": sepp_lines, "net_usd": round(actual, 0)})
 
         # ── ROR years ───────────────────────────────────────────────────────
         elif is_ror:
@@ -1011,6 +1234,7 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
             if sepp_dist > 0 and trad_bal > 0:
                 actual    = min(sepp_dist, trad_bal)
                 trad_bal -= actual
+                sepp_cumulative += actual
                 us_withdrawn += actual
                 net_to_india += actual
 
@@ -1020,8 +1244,30 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
                 india_total_tx = india_tax_new_regime(india_inc_inr)
                 india_base_tx  = india_tax_new_regime(p.india_annual_income_inr)
                 india_tax      = max(0, india_total_tx - india_base_tx)
+                india_tax_rate = (india_tax / sepp_inr * 100) if sepp_inr > 0 else 0
                 net_to_india  -= india_tax / rate   # deduct India tax in USD equiv
                 actions.append(f"SEPP ${actual:,.0f} → ₹{sepp_inr/1e5:.1f}L India tax on SEPP ₹{india_tax/1e5:.1f}L")
+                penalty_exposure = sepp_cumulative * EARLY_WITHDRAWAL_PENALTY
+                yrs_left = max(0, sepp_safe_year - cal_year)
+                sepp_note = (
+                    f"⚠ Breakage risk: modifying SEPP now triggers ${penalty_exposure:,.0f} "
+                    f"retroactive penalty ({yrs_left} yr{'s' if yrs_left != 1 else ''} left in required period)"
+                    if yrs_left > 0 else
+                    "✓ SEPP safe-harbour complete — stream can now be modified without penalty"
+                )
+                actions.append(sepp_note)
+                ror_sepp_lines = [
+                    {"l": "Annual Distribution (IRS RMD method)", "v": f"${actual:,.0f}"},
+                    {"l": "72(t) Penalty Exemption",              "v": "$0 penalty", "color": "green"},
+                    {"l": "US Income Tax",                         "v": "$0", "color": "green", "note": "Below US standard deduction"},
+                    {"l": "Converted to INR",                      "v": f"₹{sepp_inr/1e5:.2f}L", "note": f"at ₹{rate:.0f}/$"},
+                    {"l": "India Salary Income",                   "v": f"₹{p.india_annual_income_inr/1e5:.1f}L"},
+                    {"l": "Total India Taxable Income",            "v": f"₹{india_inc_inr/1e5:.1f}L", "sep": True},
+                    {"l": f"India Tax on SEPP ({india_tax_rate:.1f}% marginal)", "v": f"-₹{india_tax/1e5:.2f}L", "color": "red", "note": "Marginal slab rate — new regime"},
+                    {"l": "Breakage Penalty (10% × cumulative)",   "v": f"${penalty_exposure:,.0f} if modified", "color": "orange" if yrs_left > 0 else "green"},
+                    {"l": "Net to NRE Account",                    "v": f"${actual - india_tax/rate:,.0f}", "bold": True, "color": "green"},
+                ]
+                breakdown.append({"label": "📤 SEPP 72(t) Distribution (ROR — India taxable)", "type": "sepp_ror", "lines": ror_sepp_lines, "net_usd": round(actual - india_tax / rate, 0)})
 
         # ── Retirement years ────────────────────────────────────────────────
         elif is_ret:
@@ -1030,6 +1276,7 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
             # Roth withdrawal — US tax-free, BUT India taxes as ordinary income
             # (DTAA 1989 has no Roth exemption; India treats as "income from other sources")
             if roth_bal > 0:
+                roth_before        = roth_bal
                 roth_india_tax_inr = roth_bal * rate * 0.30   # ~30% India slab for ROR
                 us_withdrawn  += roth_bal
                 net_to_india  += roth_bal
@@ -1039,16 +1286,51 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
                     f"Roth ${roth_bal:,.0f} — US tax-free; India taxes at 30% slab "
                     f"(₹{roth_india_tax_inr/1e5:.1f}L) — DTAA has no Roth exemption"
                 )
+                breakdown.append({"label": "💚 Roth IRA Withdrawal (Retirement)", "type": "roth_withdrawal", "lines": [
+                    {"l": "Roth Balance",                  "v": f"${roth_before:,.0f}"},
+                    {"l": "US Tax",                        "v": "$0", "color": "green", "note": "Qualified Roth withdrawal — US tax-free for account aged ≥5 yrs and age ≥59½"},
+                    {"l": "Early Withdrawal Penalty",      "v": "$0", "color": "green", "note": "No penalty at retirement age"},
+                    {"l": "Converted to INR",              "v": f"₹{roth_before * rate / 1e7:.2f} Cr", "note": f"at ₹{rate:.0f}/$"},
+                    {"l": "India Tax (~30% slab, ROR)",    "v": f"-₹{roth_india_tax_inr/1e5:.1f}L", "color": "red", "note": "DTAA 1989 Article does not cover Roth IRAs — India taxes as 'income from other sources'"},
+                    {"l": "Net to India",                  "v": f"${roth_before - roth_india_tax_inr/rate:,.0f}", "bold": True, "color": "green"},
+                ], "net_usd": round(roth_before - roth_india_tax_inr / rate, 0)})
                 roth_bal = 0
+
+            # Residual Growth IRA at retirement (sepp_split — any unconverted portion)
+            if growth_bal > 0 and yr_offset == ret_year - dep_year:
+                # Grown with annual return; withdraw via treaty at 25%
+                growth_tax   = growth_bal * 0.25
+                growth_net   = growth_bal - growth_tax
+                us_withdrawn += growth_bal
+                us_tax       += growth_tax
+                net_to_india += growth_net
+                actions.append(f"Growth IRA ${growth_bal:,.0f} @ 25% treaty rate → net ${growth_net:,.0f}")
+                breakdown.append({"label": "📈 Growth IRA Withdrawal (Retirement)", "type": "growth_ira_retirement", "lines": [
+                    {"l": "Growth IRA Balance (at retirement)", "v": f"${growth_bal:,.0f}", "note": "Grew independently of SEPP — no breakage risk ever applied"},
+                    {"l": "US Treaty Withholding (25%)",        "v": f"-${growth_tax:,.0f}", "color": "red"},
+                    {"l": "India Tax",                          "v": "Nil (DTAA credit)", "color": "green"},
+                    {"l": "Net to India",                       "v": f"${growth_net:,.0f}", "bold": True, "color": "green"},
+                ], "net_usd": round(growth_net, 0)})
+                growth_bal = 0
 
             # 401k/IRA remainder via US-India treaty
             if trad_bal > 0 and yr_offset == ret_year - dep_year:
-                treaty_tax = trad_bal * 0.25   # 25% US treaty withholding
-                net_trad   = trad_bal - treaty_tax
+                trad_before = trad_bal
+                treaty_tax  = trad_bal * 0.25   # 25% US treaty withholding
+                net_trad    = trad_bal - treaty_tax
                 us_withdrawn += trad_bal
                 us_tax       += treaty_tax
                 net_to_india += net_trad
-                actions.append(f"401k ${trad_bal:,.0f} @ 25% treaty rate → net ${net_trad:,.0f}")
+                trad_label = "SEPP IRA" if strategy == "sepp_split" else "401k / IRA"
+                actions.append(f"{trad_label} ${trad_bal:,.0f} @ 25% treaty rate → net ${net_trad:,.0f}")
+                breakdown.append({"label": "🏦 401k / IRA Treaty Withdrawal (Retirement)", "type": "treaty_401k", "lines": [
+                    {"l": "Traditional 401k + IRA Balance", "v": f"${trad_before:,.0f}"},
+                    {"l": "US Withholding Rate",             "v": "25%", "note": "DTAA Article 20 — reduced pension withholding rate (vs. 30% default for non-residents)"},
+                    {"l": "US Treaty Tax",                   "v": f"-${treaty_tax:,.0f}", "color": "red"},
+                    {"l": "India Tax",                       "v": "Nil (DTAA credit)", "color": "green", "note": "US tax paid credited against India slab — prevents double taxation"},
+                    {"l": "Admin / Custodian Fee",           "v": "≈$0–$100", "note": "401k plan distribution fee; varies by provider"},
+                    {"l": "Net to India",                    "v": f"${net_trad:,.0f}", "bold": True, "color": "green"},
+                ], "net_usd": round(net_trad, 0)})
                 trad_bal = 0
 
             if not actions:
@@ -1057,16 +1339,32 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
         # ── NRE interest (all non-departure years) ─────────────────────────
         nre_interest = 0.0
         if yr_offset > 0 and india_bal > 0:
-            nre_interest = india_bal * nre_rate
+            nre_gross    = india_bal_prev * nre_rate
+            nre_interest = nre_gross
             if is_ror or is_ret:
-                # NRE interest taxable after RNOR — approx 30% on marginal
-                nre_tax_inr = nre_interest * 0.30
-                india_tax  += nre_tax_inr
-                nre_interest -= nre_tax_inr
+                nre_tax_inr  = nre_gross * 0.30
+                india_tax   += nre_tax_inr
+                nre_interest = nre_gross - nre_tax_inr
                 if is_ror:
-                    actions.append(f"NRE interest ₹{(nre_interest+nre_tax_inr)/1e5:.1f}L (net after 30% tax ₹{nre_interest/1e5:.1f}L)")
+                    actions.append(f"NRE interest ₹{nre_gross/1e5:.1f}L (net after 30% tax ₹{nre_interest/1e5:.1f}L)")
+                breakdown.append({"label": "🏦 NRE / FD Interest (ROR — taxable)", "type": "nre_interest", "lines": [
+                    {"l": "NRE Balance (start of year)", "v": f"₹{india_bal_prev/1e7:.2f} Cr"},
+                    {"l": "Interest Rate",               "v": f"{nre_rate*100:.1f}% p.a.", "note": "Typical NRE FD rate; actual rate varies by bank"},
+                    {"l": "Gross Interest",              "v": f"₹{nre_gross/1e5:.2f}L"},
+                    {"l": "Admin / TDS",                 "v": "Nil on NRE", "note": "No TDS on NRE FD interest for NRI/RNOR; ROR FDs may attract TDS at source"},
+                    {"l": "India Tax (ROR, ~30%)",       "v": f"-₹{nre_tax_inr/1e5:.2f}L", "color": "red", "note": "NRE interest fully taxable as ROR — DTAA provides no exemption"},
+                    {"l": "Net Interest",                "v": f"₹{nre_interest/1e5:.2f}L", "bold": True, "color": "green"},
+                ], "net_inr": round(nre_interest, 0)})
             else:
                 actions.append(f"NRE/FD interest ₹{nre_interest/1e5:.1f}L — TAX-FREE")
+                breakdown.append({"label": "🏦 NRE / FD Interest (RNOR — tax-free)", "type": "nre_interest", "lines": [
+                    {"l": "NRE Balance (start of year)", "v": f"₹{india_bal_prev/1e7:.2f} Cr"},
+                    {"l": "Interest Rate",               "v": f"{nre_rate*100:.1f}% p.a.", "note": "Typical NRE FD rate; actual rate varies by bank"},
+                    {"l": "Gross Interest",              "v": f"₹{nre_interest/1e5:.2f}L"},
+                    {"l": "India Tax (RNOR)",            "v": "₹0 — TAX-FREE", "color": "green", "note": "NRE interest exempt for NRI and RNOR under Section 10(4)(ii) of ITA"},
+                    {"l": "Admin / TDS",                 "v": "Nil", "note": "No TDS on NRE FD for NRI/RNOR"},
+                    {"l": "Net Interest",                "v": f"₹{nre_interest/1e5:.2f}L", "bold": True, "color": "green"},
+                ], "net_inr": round(nre_interest, 0)})
 
         # ── Update cumulative India balance ─────────────────────────────────
         net_inr_this_year = round(net_to_india * rate + nre_interest, 0)
@@ -1084,6 +1382,7 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
             nre_interest_inr=round(nre_interest, 0),
             cumulative_india_inr=round(india_bal, 0),
             us_retirement_balance_usd=round(trad_bal + roth_bal, 0),
+            breakdown=breakdown,
         ))
 
     return timeline
@@ -1146,11 +1445,20 @@ def run_full_analysis(p: TaxProfile) -> TaxAnalysisResult:
         moves.append(f"Open NRE account immediately and route liquid funds there for tax-free interest.")
         moves.append(f"Leave 401k invested and start SEPP 72(t) if income is needed before 59½.")
 
+    # Dual H1B: compute spouse RNOR independently, show the joint safe window
+    spouse_h1b = getattr(p, "spouse_h1b_start_year", 0)
+    spouse_rnor = compute_rnor_years(spouse_h1b, dep_year, getattr(p, "india_days_last_7_years", 60)) if spouse_h1b else 0
+    joint_rnor  = min(rnor_years, spouse_rnor) if spouse_h1b else rnor_years  # conservative: use shorter window
+
     return TaxAnalysisResult(
         profile_summary={
             "name": f"Family of {2 + p.dependents} | Age {p.age}",
             "departure": p.departure_date,
             "h1b_years": dep_year - p.h1b_start_year,
+            "spouse_h1b_years": dep_year - spouse_h1b if spouse_h1b else 0,
+            "spouse_rnor_years": spouse_rnor,
+            "joint_rnor_years":  joint_rnor,
+            "is_dual_h1b": spouse_h1b > 0,
             "us_state": p.us_state,
             "filing_status": p.filing_status.upper(),
         },

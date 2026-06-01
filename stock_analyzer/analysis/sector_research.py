@@ -107,8 +107,45 @@ Put the final HTML in a ```html code block at the very end of your response.
 Sector: {sector}
 """
 
+# ── No-dashboard variant (Phases 1–3 only) ───────────────────────────────────
 
-def run_sector_research(sector: str) -> Generator[dict, None, None]:
+_SKILL_SYSTEM_NO_DASH = """
+You are a senior technology sector research analyst. When given a sector to research,
+you execute a three-phase workflow:
+
+## Phase 1 — Stack Decomposition
+Break the sector into 8–12 ordered layers from user-facing to foundational/physical.
+For each layer: name, one-line description, which side (user-facing/platform/datacenter/upstream).
+
+## Phase 2 — Component Deep Dive
+For each layer answer concisely:
+1. What it does (2 sentences)
+2. Key unsolved challenge
+3. Tech stack (3–5 items)
+4. One striking quantitative fact
+
+## Phase 3 — Stock Research Per Layer
+For each layer identify 2–3 publicly traded companies. For each:
+- Ticker / Name
+- MOAT: 2–3 bullet points of durable advantages
+- BULL CASE: 2–3 bullets
+- RISKS: 2–3 bullets
+
+EXECUTION RULES:
+- Run ALL phases without pausing
+- Concise bullet points only — no lengthy prose
+- Make sure every stock has its ticker symbol clearly labelled
+"""
+
+_PROMPT_NO_DASH = """\
+Research the "{sector}" sector end-to-end. Run all three phases without stopping.
+Be concise (bullets only). Clearly label every stock ticker symbol.
+
+Sector: {sector}
+"""
+
+
+def run_sector_research(sector: str, create_dashboard: bool = True) -> Generator[dict, None, None]:
     """
     Streams sector research. Yields:
       {"type": "text",   "content": str}  — research narration (phases 1–3)
@@ -122,59 +159,70 @@ def run_sector_research(sector: str) -> Generator[dict, None, None]:
 
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
     accumulated = ""
-    html_block_started = False
+
+    system_prompt = _SKILL_SYSTEM if create_dashboard else _SKILL_SYSTEM_NO_DASH
+    user_prompt   = _PROMPT_TEMPLATE.format(sector=sector) if create_dashboard else _PROMPT_NO_DASH.format(sector=sector)
+    max_tokens    = 16000 if create_dashboard else 8000
 
     try:
         with client.messages.stream(
             model="claude-opus-4-7",
-            max_tokens=16000,
-            system=_SKILL_SYSTEM,
-            messages=[{"role": "user", "content": _PROMPT_TEMPLATE.format(sector=sector)}],
+            max_tokens=max_tokens,
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_prompt}],
         ) as stream:
             for chunk in stream.text_stream:
                 accumulated += chunk
 
-                if not html_block_started:
-                    if "```html" in accumulated:
-                        html_block_started = True
-                        yield {"type": "text", "content": "\n\nBuilding interactive dashboard...\n"}
-                    else:
+                if create_dashboard:
+                    # Stop streaming text once HTML block starts
+                    if "```html" not in accumulated:
                         yield {"type": "text", "content": chunk}
+                    elif len(accumulated) - len(chunk) < accumulated.find("```html") + 1:
+                        # This chunk crosses into the html block — emit the "building" notice once
+                        yield {"type": "text", "content": "\n\nBuilding interactive dashboard...\n"}
+                else:
+                    yield {"type": "text", "content": chunk}
 
     except Exception as e:
         print(f"[SectorResearch] ERROR: {e}")
         yield {"type": "error", "content": str(e)}
         return
 
-    # Extract HTML
-    html_content = None
-    m = re.search(r"```html\s*(.*?)(?:```|$)", accumulated, re.DOTALL | re.IGNORECASE)
-    if m:
-        html_content = m.group(1).strip()
-
-    if not html_content:
-        m = re.search(r"(<!DOCTYPE\s+html.*?</html>)", accumulated, re.DOTALL | re.IGNORECASE)
+    # ── Dashboard mode: extract and yield HTML ────────────────────────────────
+    if create_dashboard:
+        html_content = None
+        m = re.search(r"```html\s*(.*?)(?:```|$)", accumulated, re.DOTALL | re.IGNORECASE)
         if m:
             html_content = m.group(1).strip()
+        if not html_content:
+            m = re.search(r"(<!DOCTYPE\s+html.*?</html>)", accumulated, re.DOTALL | re.IGNORECASE)
+            if m:
+                html_content = m.group(1).strip()
 
-    if html_content:
-        yield {"type": "html", "content": html_content}
+        if html_content:
+            yield {"type": "html", "content": html_content}
+        else:
+            yield {"type": "error", "content": "Dashboard HTML was not generated. Try running again."}
+
+        # Extract stocks from HTML first, fall back to text
+        stocks: list[dict] = []
+        if html_content:
+            stocks = _extract_stocks_from_html(html_content)
+            if stocks:
+                print(f"[SectorResearch] Extracted {len(stocks)} stocks from HTML.")
+        if not stocks:
+            html_pos = accumulated.find("```html")
+            phases_text = accumulated[:html_pos] if html_pos >= 0 else accumulated
+            stocks = _extract_stocks_from_text(phases_text, sector)
+            if stocks:
+                print(f"[SectorResearch] Extracted {len(stocks)} stocks via text fallback.")
+
+    # ── No-dashboard mode: extract stocks from text only ─────────────────────
     else:
-        yield {"type": "error", "content": "Dashboard HTML was not generated. Try running again."}
-
-    # Extract stocks from the HTML dashboard first, fall back to text extraction
-    stocks: list[dict] = []
-    if html_content:
-        stocks = _extract_stocks_from_html(html_content)
+        stocks = _extract_stocks_from_text(accumulated, sector)
         if stocks:
-            print(f"[SectorResearch] Extracted {len(stocks)} stocks from HTML.")
-
-    if not stocks:
-        html_pos = accumulated.find("```html")
-        phases_text = accumulated[:html_pos] if html_pos >= 0 else accumulated
-        stocks = _extract_stocks_from_text(phases_text, sector)
-        if stocks:
-            print(f"[SectorResearch] Extracted {len(stocks)} stocks via text fallback.")
+            print(f"[SectorResearch] Extracted {len(stocks)} stocks from text (no-dashboard mode).")
 
     if stocks:
         yield {"type": "stocks", "content": stocks}

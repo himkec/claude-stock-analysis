@@ -16,6 +16,7 @@ class TaxProfile:
     us_state: str               # e.g. "CA"
     india_state: str            # e.g. "Karnataka"
     retirement_age: int = 60
+    spouse_h1b_start_year: int = 0  # 0 = individual profile; > 0 = dual H1B family
 
     # ── Person 1 (Primary) accounts ───────────────────────────────────────────
     k401_traditional: float = 0.0
@@ -46,6 +47,7 @@ class TaxProfile:
     us_home_fmv: float = 0.0
     us_home_cost_basis: float = 0.0
     us_home_years_primary: int = 0
+    us_home_mortgage_balance: float = 0.0   # outstanding loan; paid off at closing
 
     # ── Equity Compensation ───────────────────────────────────────────────────
     rsu_vested_value: float = 0.0
@@ -61,6 +63,18 @@ class TaxProfile:
     deferred_comp: float = 0.0          # unvested/deferred compensation
     stock_options_value: float = 0.0    # vested ISOs/NSOs at current spread
     nro_balance: float = 0.0            # existing India NRO account balance
+
+    # ── Children & family ─────────────────────────────────────────────────────
+    children_us_citizen: int = 0        # number of US-citizen children (born in US — jus soli)
+    children_india_citizen: int = 0     # number of India-citizen-only children
+    roth_contributions_basis: float = 0.0  # total Roth IRA *contributions* (not earnings) — always penalty-free to withdraw
+
+    # ── 401k / IRA early-access strategy ─────────────────────────────────────
+    # "sepp"        — single SEPP 72(t) from full traditional balance (current default)
+    # "sepp_split"  — split into two IRAs: small SEPP IRA + larger Growth IRA (Roth-converted in RNOR)
+    # "roth_only"   — skip SEPP entirely; rely on Roth conversions + wait until 59½ for traditional
+    k401_strategy: str = "sepp"
+    k401_sepp_split_pct: float = 0.30   # for sepp_split: fraction routed to the SEPP IRA (rest = Growth IRA)
 
     # ── RNOR calibration ──────────────────────────────────────────────────────
     india_days_last_7_years: int = 60   # total days visited India in last 7 yrs (for RNOR cond. 2)
@@ -142,6 +156,13 @@ class CashflowYear:
     nre_interest_inr: float            # passive NRE/FD interest earned
     cumulative_india_inr: float        # running total in Indian accounts
     us_retirement_balance_usd: float   # remaining 401k/IRA/Roth balance in US
+    # Structured per-action breakdown for the detail panel
+    # Each entry: {label, lines: [{label, value, note?, highlight?}], net_usd?, net_inr?}
+    breakdown: list[dict] = None
+
+    def __post_init__(self):
+        if self.breakdown is None:
+            self.breakdown = []
 
 
 @dataclass
