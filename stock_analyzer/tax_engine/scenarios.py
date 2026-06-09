@@ -862,6 +862,59 @@ def build_compliance_checklist(p: TaxProfile, rnor_years: int) -> list[Complianc
         ComplianceItem("Roth IRA", "Declare Roth IRA in Schedule FA annually — India does not recognise Roth exemption",
                        "With annual ITR", "Black Money Act penalty", "Critical"),
 
+        # ── Section 89A / Form 10EE ────────────────────────────────────────────
+        *([
+            ComplianceItem("Section 89A", (
+                "FILE FORM 10EE in the FIRST YEAR of ROR status — this is the single most impactful India tax action "
+                "for returning H1B holders with a 401k/IRA. Section 89A (Finance Act 2021) converts India's default "
+                "accrual-basis taxation of your 401k to receipt-basis: India taxes you ONLY when you actually withdraw, "
+                "not annually on dividends/interest earned inside the account. Without Form 10EE, "
+                f"dividends and interest credited inside your 401k/IRA each year are taxable in India at your slab rate "
+                "even though no money left the account. File before the ITR due date (31 July for non-audit cases) "
+                "of the first ROR assessment year. Per ITAT Mumbai 2025 (Jignesh Naresh Jariwala), "
+                "once filed it applies to all future years — no annual re-filing required."
+            ),
+            f"First ROR year ITR deadline (31 July FY {dep_year+rnor_years+1} or 31 October if audit)",
+            "Annual Indian tax on 401k dividends/interest at slab rates (up to 30%) for every ROR year without this filing — "
+            "potentially lakhs of rupees per year on a large 401k balance", "Critical"),
+        ] if (p.k401_traditional + p.ira_traditional) > 0 else []),
+
+        *([
+            ComplianceItem("Section 89A", (
+                "File ITR-2 or ITR-3 (NOT ITR-1 or ITR-4) — Indian taxpayers holding a 401k, IRA, or any foreign "
+                "retirement account are explicitly required to use ITR-2 (no business income) or ITR-3 (with business income). "
+                "Filing ITR-1 (Sahaj) or ITR-4 (Sugam) is technically invalid and could result in a defective return notice. "
+                "This requirement applies from AY 2026-27 onward."
+            ),
+            "Every ITR filing once ROR",
+            "Defective return; potential disallowance of Section 89A claim; Black Money Act exposure", "Critical"),
+        ] if (p.k401_traditional + p.ira_traditional) > 0 else []),
+
+        *([
+            ComplianceItem("Section 89A", (
+                "Roth IRA and Section 89A — gray area requiring a CA opinion. "
+                "Section 89A / Rule 21AAA defers Indian taxation to the year income is 'taxed in the foreign country'. "
+                "Qualified Roth IRA withdrawals are TAX-FREE in the US — creating no triggering event for the deferral. "
+                "Without a clear CBDT clarification, India could either (a) tax Roth growth annually without the deferral, "
+                "or (b) treat the eventual withdrawal as taxable in India. "
+                "Withdraw Roth balance DURING RNOR (India-exempt period) to sidestep this ambiguity entirely."
+            ),
+            f"Before becoming ROR (RNOR window until {dep_year+rnor_years})",
+            "Potentially large unexpected Indian tax liability on Roth IRA income if ROR without CBDT clarification", "Important"),
+        ] if (p.k401_roth + p.roth_ira) > 0 else []),
+
+        *([
+            ComplianceItem("Section 89A", (
+                "Schedule FA — declare your 401k/IRA in Table A2 (retirement accounts) EVERY YEAR even during RNOR. "
+                "The Black Money Act applies to undisclosed foreign assets regardless of residency status. "
+                "Also: in the year of actual withdrawal from the 401k (after filing Form 10EE), "
+                "include the withdrawal amount in Schedule FSI (Foreign Source Income) and file Form 67 "
+                "to claim Foreign Tax Credit for US withholding taxes — this prevents double taxation."
+            ),
+            "Every ITR year including RNOR",
+            "Black Money Act: up to ₹10 crore penalty + 3 years imprisonment for undisclosed foreign assets", "Critical"),
+        ] if (p.k401_traditional + p.ira_traditional + p.k401_roth + p.roth_ira) > 0 else []),
+
         # ── Newly added gaps ──────────────────────────────────────────────────
         ComplianceItem("State Tax", f"Formally terminate {p.us_state} domicile before departure — change voter registration, close state bank accounts, surrender driver's licence, file part-year return",
                        "Before departure", f"{p.us_state} (esp. CA/NY) can assert residency and tax worldwide income indefinitely if domicile not cut", "Critical"),
@@ -998,6 +1051,10 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
     sepp_start_year  = dep_year + 1
     sepp_safe_year   = sepp_start_year + max(5, 59 - p.age)
     sepp_cumulative  = 0.0
+
+    # Section 89A / Form 10EE benefit — annual India tax saved on 401k growth during ROR years
+    # India would tax annual 401k dividends/interest at ~30% slab without Form 10EE
+    s89a_note_added  = False    # emit the note once in the first ROR year
 
     # Annual gift exclusion for US-citizen children (departs from India balance)
     annual_gift_exclusion = 18_000   # 2024 limit per recipient
@@ -1267,6 +1324,24 @@ def build_cashflow_timeline(p: TaxProfile, rnor_years: int) -> list[CashflowYear
                     {"l": "Breakage Penalty (10% × cumulative)",   "v": f"${penalty_exposure:,.0f} if modified", "color": "orange" if yrs_left > 0 else "green"},
                     {"l": "Net to NRE Account",                    "v": f"${actual - india_tax/rate:,.0f}", "bold": True, "color": "green"},
                 ]
+                # Section 89A note: 401k growth (non-SEPP portion) is India-tax-free this year
+                if not s89a_note_added and (trad_bal + growth_bal) > 0:
+                    s89a_note_added = True
+                    remaining_401k = trad_bal + growth_bal
+                    annual_growth  = remaining_401k * (p.annual_return_pct / 100)
+                    india_tax_saved = annual_growth * 0.30   # ~30% slab on dividends/interest
+                    actions.append(
+                        f"📋 Section 89A (Form 10EE) — 401k growth (${annual_growth:,.0f} ≈ ₹{annual_growth*rate/1e5:.1f}L) "
+                        f"is India-tax-deferred this year (saved ≈₹{india_tax_saved*rate/1e5:.1f}L in India tax). "
+                        "FILE FORM 10EE in your first ROR ITR."
+                    )
+                    ror_sepp_lines.append({
+                        "l": "Section 89A benefit (Form 10EE)",
+                        "v": f"₹{india_tax_saved*rate/1e5:.1f}L India tax saved",
+                        "color": "green",
+                        "note": "401k growth tax-deferred in India — only SEPP withdrawal taxable, not annual growth"
+                    })
+
                 breakdown.append({"label": "📤 SEPP 72(t) Distribution (ROR — India taxable)", "type": "sepp_ror", "lines": ror_sepp_lines, "net_usd": round(actual - india_tax / rate, 0)})
 
         # ── Retirement years ────────────────────────────────────────────────

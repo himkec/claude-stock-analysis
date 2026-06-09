@@ -10,7 +10,7 @@
 #   PEG fair value                 10%  eps × min(eps_growth%, 25)
 #
 # Buy target  = blended_fair_value × 0.80  (20% margin of safety)
-# Floor check = max(buy_target, SMA200)    (don't buy into a falling knife)
+# Floor check = max(buy_target, SMA200) only when price > SMA200  (realistic pullback target)
 #
 # Entry signals (relative to blended fair value):
 #   STRONG BUY  — price ≤ fair_value × 0.85   (≥15% margin of safety)
@@ -103,9 +103,12 @@ def compute_entry_signal(fundamental: dict, technical: dict) -> dict | None:
     methods        = {k: round(v, 2) for k, (v, _) in available.items()}
 
     # ── Buy target with MoS and SMA200 floor ─────────────────────────────────
+    # Only floor at SMA200 when price > SMA200 (stock above moving average).
+    # If price < SMA200, the stock is already below its MA; using SMA200 as the
+    # floor would produce a buy target above the current price, which is nonsense.
     buy_target_raw = blended * 0.80
     sma200_used    = False
-    if sma200 and sma200 > 0 and buy_target_raw < sma200:
+    if sma200 and sma200 > 0 and buy_target_raw < sma200 and price > sma200:
         buy_target  = sma200
         sma200_used = True
     else:

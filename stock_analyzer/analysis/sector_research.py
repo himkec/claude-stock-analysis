@@ -205,96 +205,197 @@ def run_sector_research(sector: str, create_dashboard: bool = True) -> Generator
         else:
             yield {"type": "error", "content": "Dashboard HTML was not generated. Try running again."}
 
-        # Extract stocks from HTML first, fall back to text
-        stocks: list[dict] = []
-        if html_content:
-            stocks = _extract_stocks_from_html(html_content)
-            if stocks:
-                print(f"[SectorResearch] Extracted {len(stocks)} stocks from HTML.")
+        # Extract from Phase 3 text (primary — no HTML dependency)
+        # HTML LAYERS extraction kept as optional bonus but not relied upon.
+        html_pos    = accumulated.find("```html")
+        phases_text = accumulated[:html_pos] if html_pos >= 0 else accumulated
+
+        stocks = _extract_tickers_from_phase3(phases_text)
+        print(f"[SectorResearch] phases_text length={len(phases_text)}, "
+              f"Phase3 found={'PHASE 3' in phases_text.upper()}, "
+              f"tickers_extracted={len(stocks)}: {[s['ticker'] for s in stocks]}")
         if not stocks:
-            html_pos = accumulated.find("```html")
-            phases_text = accumulated[:html_pos] if html_pos >= 0 else accumulated
             stocks = _extract_stocks_from_text(phases_text, sector)
             if stocks:
-                print(f"[SectorResearch] Extracted {len(stocks)} stocks via text fallback.")
+                print(f"[SectorResearch] Extracted {len(stocks)} stocks via LLM fallback.")
 
-    # ── No-dashboard mode: extract stocks from text only ─────────────────────
+    # ── No-dashboard mode ─────────────────────────────────────────────────────
     else:
-        stocks = _extract_stocks_from_text(accumulated, sector)
+        stocks = _extract_tickers_from_phase3(accumulated)
+        if not stocks:
+            stocks = _extract_stocks_from_text(accumulated, sector)
         if stocks:
-            print(f"[SectorResearch] Extracted {len(stocks)} stocks from text (no-dashboard mode).")
+            print(f"[SectorResearch] Extracted {len(stocks)} stocks (no-dashboard mode).")
 
     if stocks:
         yield {"type": "stocks", "content": stocks}
 
 
 def _bracket_end(text: str, start: int, open_ch: str, close_ch: str) -> int:
+    """String-aware bracket matcher — skips content inside '', "", and `` literals."""
     depth = 0
-    for i in range(start, len(text)):
-        if text[i] == open_ch:
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if ch in ('"', "'", '`'):          # skip string literals
+            quote = ch
+            i += 1
+            while i < len(text):
+                if text[i] == '\\':        # escaped char — skip next
+                    i += 2
+                    continue
+                if text[i] == quote:
+                    break
+                i += 1
+        elif ch == open_ch:
             depth += 1
-        elif text[i] == close_ch:
+        elif ch == close_ch:
             depth -= 1
             if depth == 0:
                 return i + 1
+        i += 1
     return len(text)
 
 
 def _extract_stocks_from_html(html: str) -> list[dict]:
-    m = re.search(r'const\s+LAYERS\s*=\s*\[', html)
-    if not m:
-        return []
+    """
+    Flat bidirectional scan within the LAYERS constant only.
+    Returns [] if the constant can't be cleanly isolated — caller falls through
+    to the faster, more reliable phases-text extraction.
+    """
+    # Accept several variable names the AI might use
+    layers_start = None
+    for pat in (
+        r'const\s+LAYERS\s*=\s*\[',
+        r'const\s+layers\s*=\s*\[',
+        r'const\s+STACK\s*=\s*\[',
+        r'const\s+stackData\s*=\s*\[',
+    ):
+        m = re.search(pat, html)
+        if m:
+            layers_start = m
+            break
 
-    arr_start = m.end() - 1
-    arr_end   = _bracket_end(html, arr_start, '[', ']')
-    layers_js = html[arr_start:arr_end]
+    if not layers_start:
+        return []   # can't isolate data — let phases-text extraction handle it
 
-    layer_objects: list[str] = []
-    depth = 0
-    obj_start: int | None = None
-    for i, ch in enumerate(layers_js):
-        if ch == '{':
-            depth += 1
-            if depth == 1:
-                obj_start = i
-        elif ch == '}':
-            if depth == 1 and obj_start is not None:
-                layer_objects.append(layers_js[obj_start: i + 1])
-                obj_start = None
-            depth -= 1
+    arr_end = _bracket_end(html, layers_start.end() - 1, '[', ']')
+    search_text = html[layers_start.end() - 1: arr_end]
 
-    ticker_pat = re.compile(r'ticker\s*:\s*["\x27]([A-Z]{1,6})["\x27]')
-    name_pat   = re.compile(r'name\s*:\s*["\x27]([^"\']+)["\x27]')
+    ticker_re        = re.compile(r'\bticker\s*:\s*["\x27`]([A-Z]{1,6})["\x27`]')
+    name_re          = re.compile(r'\bname\s*:\s*["\x27`]([^"\'`\n]{2,80})["\x27`]')
+    stocks_marker_re = re.compile(r'\bstocks\s*:\s*\[')
 
     stocks: list[dict] = []
     seen: set[str] = set()
 
-    for obj in layer_objects:
-        sm = re.search(r'stocks\s*:\s*\[', obj)
-        if not sm:
+    for tk_m in ticker_re.finditer(search_text):
+        ticker = tk_m.group(1)
+        if ticker in seen:
             continue
 
-        stocks_open  = sm.end() - 1
-        stocks_end   = _bracket_end(obj, stocks_open, '[', ']')
-        stocks_block = obj[stocks_open: stocks_end]
+        pos = tk_m.start()
 
-        pre_stocks = obj[: sm.start()]
-        ln_m = name_pat.search(pre_stocks)
-        if not ln_m:
-            continue
-        layer_name = ln_m.group(1).strip()
+        # Stock name: nearest `name:` within ±400 chars (handles both field orderings)
+        lo = max(0, pos - 400)
+        hi = min(len(search_text), pos + 400)
+        window = search_text[lo:hi]
+        tk_in_win = pos - lo
+        best_name, best_dist = ticker, 10 ** 9
+        for nm_m in name_re.finditer(window):
+            dist = abs(nm_m.start() - tk_in_win)
+            if dist < best_dist:
+                best_name = nm_m.group(1).strip()
+                best_dist = dist
 
-        for tk_m in ticker_pat.finditer(stocks_block):
-            ticker = tk_m.group(1)
-            if ticker in seen:
-                continue
-            nearby = stocks_block[tk_m.start(): tk_m.start() + 300]
-            nm_m = name_pat.search(nearby)
-            stock_name = nm_m.group(1).strip() if nm_m else ticker
-            seen.add(ticker)
-            stocks.append({"ticker": ticker, "name": stock_name, "layer": layer_name})
+        # Layer name: last `name:` before the nearest preceding `stocks: [` marker
+        prefix = search_text[:pos]
+        layer_name = "Unknown"
+        sm_list = list(stocks_marker_re.finditer(prefix))
+        if sm_list:
+            before_stocks = prefix[: sm_list[-1].start()]
+            ln_list = list(name_re.finditer(before_stocks))
+            if ln_list:
+                layer_name = ln_list[-1].group(1).strip()
+
+        seen.add(ticker)
+        stocks.append({"ticker": ticker, "name": best_name, "layer": layer_name})
 
     return stocks
+
+
+def _extract_tickers_from_phase3(text: str) -> list[dict]:
+    """
+    Parse Phase 3 output which has the structure:
+
+      ## PHASE 3 — Stock Research Per Layer
+      ### Layer 1: Applications & Algorithms
+      - **Ticker: IONQ (IonQ)** — description
+      - **Ticker: QBTS (D-Wave Quantum)** — description
+
+      ### Layer 2: Quantum Software & SDKs
+      - **Ticker: IBM (IBM)** — description
+
+    Extracts (ticker, name, layer) without an LLM call.
+    Handles edge cases: IIVI/COHR style (takes last part), foreign tickers (OXIG.L),
+    uncertain entries with '?' (skipped), duplicate tickers across layers (first wins).
+    """
+    stocks: dict[str, dict] = {}
+
+    # Narrow to Phase 3 section if present; otherwise scan full text
+    p3 = re.search(r'##\s+PHASE\s+3', text, re.IGNORECASE)
+    scan = text[p3.start():] if p3 else text
+
+    # Pattern for the stock entry line — handles both real-world formats:
+    #   **Ticker: IONQ (IonQ)**                  ← parentheses style
+    #   **Ticker: TDY — Teledyne Technologies**  ← em/en/hyphen dash style
+    #   **Ticker: IBM**                           ← ticker only
+    ticker_pat = re.compile(
+        r'\*\*Ticker:\s*'
+        r'([A-Z][A-Z0-9./]{0,8})'                    # group 1: ticker symbol
+        r'(?:'
+            r'\s*\(([^)?*\n]{1,60})\)'                # group 2: (Company Name)
+            r'|'
+            r'\s*[—–\-]+\s*([^*\n]+?)(?=\s*\*\*)'    # group 3: — Company Name
+        r')?\s*\*\*',
+        re.IGNORECASE,
+    )
+
+    current_layer = "Unknown"
+
+    for line in scan.splitlines():
+        # Layer header: ### Layer 1: Name  OR  ### Layer 1 — Name  OR  ### Name
+        lm = re.match(r'^#{2,4}\s+(?:Layer\s*\d+\s*[:—–\-]\s*)?(.+)', line)
+        if lm:
+            header = lm.group(1).strip()
+            # Skip Phase-level headers (e.g. "PHASE 3 — Stock Research Per Layer")
+            if re.match(r'PHASE\s*\d', header, re.IGNORECASE):
+                continue
+            current_layer = header
+            continue
+
+        for tm in ticker_pat.finditer(line):
+            raw_ticker = tm.group(1).strip()
+            raw_name   = (tm.group(2) or tm.group(3) or raw_ticker).strip().rstrip('*').strip()
+
+            # Skip explicitly uncertain entries
+            if '?' in raw_ticker or '?' in raw_name:
+                continue
+
+            # IIVI/COHR → take last segment; N/A → skip
+            if '/' in raw_ticker:
+                raw_ticker = raw_ticker.split('/')[-1]
+            if raw_ticker in ('NA', 'N', 'A'):
+                continue
+
+            if raw_ticker not in stocks:
+                stocks[raw_ticker] = {
+                    "ticker": raw_ticker,
+                    "name":   raw_name,
+                    "layer":  current_layer,
+                }
+
+    return list(stocks.values())
 
 
 def _extract_stocks_from_text(notes_text: str, sector: str) -> list[dict]:
@@ -314,7 +415,7 @@ def _extract_stocks_from_text(notes_text: str, sector: str) -> list[dict]:
                     '[{"ticker":"NVDA","name":"NVIDIA Corporation","layer":"GPU Accelerators"}, ...]\n\n'
                     "Rules: only real US-listed tickers, deduplicate by ticker, "
                     "include the component/layer name.\n\n"
-                    f"Research text:\n{notes_text[:7000]}"
+                    f"Research text:\n{notes_text[:30000]}"
                 ),
             }],
         )
